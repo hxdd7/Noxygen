@@ -89,7 +89,7 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
 
-                <NavigationViewItem Content="PC Information" Tag="SystemInfoPage">
+                <NavigationViewItem Content="System" Tag="SystemInfoPage">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE7F8;" />
                     </NavigationViewItem.Icon>

@@ -7,7 +7,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="36">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="48">
         <StackPanel Spacing="24">
 
             <!-- Page Header -->
@@ -18,7 +18,7 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Spacing="2">
-                    <TextBlock Text="PC Information"
+                    <TextBlock Text="System"
                                FontSize="28"
                                FontWeight="SemiBold" />
                     <TextBlock Text="Hardware overview and system specifications"

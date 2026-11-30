@@ -13,7 +13,7 @@
         <converters:StringToImageSourceConverter x:Key="StringToImageConverter" />
     </Page.Resources>
 
-    <ScrollViewer Padding="36">
+    <ScrollViewer Padding="48">
         <StackPanel Spacing="24">
 
             <!-- Header + Time Period Dropdown -->
@@ -122,7 +122,7 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- Left: Playtime Activity by Day of Week -->
+                <!-- Left: Playtime Activity by Active Day of Week -->
                 <Border x:Name="WeekdayActivityCard"
                         Grid.Row="0"
                         Grid.Column="0"
@@ -130,11 +130,12 @@
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1"
                         CornerRadius="8"
-                        Padding="20,18">
-                    <Grid RowSpacing="14">
+                        Padding="22,20">
+                    <Grid RowSpacing="12">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="156" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
@@ -145,7 +146,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Spacing="2">
                                 <TextBlock Text="Playtime Activity" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBlock Text="Distribution by day of week for selected period"
+                                <TextBlock Text="Average playtime per active day of week"
                                            Style="{StaticResource CaptionTextBlockStyle}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
@@ -156,8 +157,72 @@
                                        VerticalAlignment="Center" />
                         </Grid>
 
-                        <!-- 7 Weekday Columns -->
-                        <Grid Grid.Row="1" ColumnSpacing="10">
+                        <TextBlock Grid.Row="1"
+                                   Text="Calculated from total playtime on each weekday divided by active days in the selected period."
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                        <Grid Grid.Row="2" ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="56" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Grid Grid.Column="0">
+                                <TextBlock Text="{x:Bind ViewModel.WeekdayScaleMaxText, Mode=OneWay}"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           VerticalAlignment="Top" />
+                                <TextBlock Text="{x:Bind ViewModel.WeekdayScaleMidText, Mode=OneWay}"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Text="0 mins"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           VerticalAlignment="Bottom" />
+                            </Grid>
+
+                            <Grid Grid.Column="1">
+                                <!-- Subtle horizontal guide + Visible L-Axis (Y-Axis & X-Axis Baseline) -->
+                                <Border Height="1"
+                                    VerticalAlignment="Center"
+                                    Background="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                    Opacity="0.25" />
+
+                                <!-- Subtle, crisp Y-Axis & X-Axis Baseline -->
+                                <Border Width="1"
+                                    HorizontalAlignment="Left"
+                                    Background="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                    Opacity="0.65" />
+                                <Border Height="1"
+                                    VerticalAlignment="Bottom"
+                                    Background="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                    Opacity="0.65" />
+
+                                <Grid ColumnSpacing="10" Margin="10,0,6,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Border Grid.Column="0" Height="{x:Bind ViewModel.WeekdayBars[0].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[0].TooltipText, Mode=OneWay}" />
+                                    <Border Grid.Column="1" Height="{x:Bind ViewModel.WeekdayBars[1].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[1].TooltipText, Mode=OneWay}" />
+                                    <Border Grid.Column="2" Height="{x:Bind ViewModel.WeekdayBars[2].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[2].TooltipText, Mode=OneWay}" />
+                                    <Border Grid.Column="3" Height="{x:Bind ViewModel.WeekdayBars[3].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[3].TooltipText, Mode=OneWay}" />
+                                    <Border Grid.Column="4" Height="{x:Bind ViewModel.WeekdayBars[4].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[4].TooltipText, Mode=OneWay}" />
+                                    <Border Grid.Column="5" Height="{x:Bind ViewModel.WeekdayBars[5].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[5].TooltipText, Mode=OneWay}" />
+                                    <Border Grid.Column="6" Height="{x:Bind ViewModel.WeekdayBars[6].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[6].TooltipText, Mode=OneWay}" />
+                                </Grid>
+                            </Grid>
+                        </Grid>
+
+                        <Grid Grid.Row="3" Margin="74,0,6,0" ColumnSpacing="10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
@@ -168,88 +233,14 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
-                            <!-- Mon -->
-                            <StackPanel Grid.Column="0" Spacing="6" HorizontalAlignment="Stretch">
-                                <Border Height="112" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="6">
-                                    <Border Height="{x:Bind ViewModel.WeekdayBars[0].BarHeight, Mode=OneWay}"
-                                            VerticalAlignment="Bottom"
-                                            CornerRadius="6"
-                                            Background="{ThemeResource AccentFillColorDefaultBrush}" />
-                                </Border>
-                                <TextBlock Text="Mon" FontSize="11" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-
-                            <!-- Tue -->
-                            <StackPanel Grid.Column="1" Spacing="6" HorizontalAlignment="Stretch">
-                                <Border Height="112" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="6">
-                                    <Border Height="{x:Bind ViewModel.WeekdayBars[1].BarHeight, Mode=OneWay}"
-                                            VerticalAlignment="Bottom"
-                                            CornerRadius="6"
-                                            Background="{ThemeResource AccentFillColorDefaultBrush}" />
-                                </Border>
-                                <TextBlock Text="Tue" FontSize="11" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-
-                            <!-- Wed -->
-                            <StackPanel Grid.Column="2" Spacing="6" HorizontalAlignment="Stretch">
-                                <Border Height="112" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="6">
-                                    <Border Height="{x:Bind ViewModel.WeekdayBars[2].BarHeight, Mode=OneWay}"
-                                            VerticalAlignment="Bottom"
-                                            CornerRadius="6"
-                                            Background="{ThemeResource AccentFillColorDefaultBrush}" />
-                                </Border>
-                                <TextBlock Text="Wed" FontSize="11" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-
-                            <!-- Thu -->
-                            <StackPanel Grid.Column="3" Spacing="6" HorizontalAlignment="Stretch">
-                                <Border Height="112" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="6">
-                                    <Border Height="{x:Bind ViewModel.WeekdayBars[3].BarHeight, Mode=OneWay}"
-                                            VerticalAlignment="Bottom"
-                                            CornerRadius="6"
-                                            Background="{ThemeResource AccentFillColorDefaultBrush}" />
-                                </Border>
-                                <TextBlock Text="Thu" FontSize="11" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-
-                            <!-- Fri -->
-                            <StackPanel Grid.Column="4" Spacing="6" HorizontalAlignment="Stretch">
-                                <Border Height="112" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="6">
-                                    <Border Height="{x:Bind ViewModel.WeekdayBars[4].BarHeight, Mode=OneWay}"
-                                            VerticalAlignment="Bottom"
-                                            CornerRadius="6"
-                                            Background="{ThemeResource AccentFillColorDefaultBrush}" />
-                                </Border>
-                                <TextBlock Text="Fri" FontSize="11" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-
-                            <!-- Sat -->
-                            <StackPanel Grid.Column="5" Spacing="6" HorizontalAlignment="Stretch">
-                                <Border Height="112" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="6">
-                                    <Border Height="{x:Bind ViewModel.WeekdayBars[5].BarHeight, Mode=OneWay}"
-                                            VerticalAlignment="Bottom"
-                                            CornerRadius="6"
-                                            Background="{ThemeResource AccentFillColorDefaultBrush}" />
-                                </Border>
-                                <TextBlock Text="Sat" FontSize="11" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-
-                            <!-- Sun -->
-                            <StackPanel Grid.Column="6" Spacing="6" HorizontalAlignment="Stretch">
-                                <Border Height="112" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="6">
-                                    <Border Height="{x:Bind ViewModel.WeekdayBars[6].BarHeight, Mode=OneWay}"
-                                            VerticalAlignment="Bottom"
-                                            CornerRadius="6"
-                                            Background="{ThemeResource AccentFillColorDefaultBrush}" />
-                                </Border>
-                                <TextBlock Text="Sun" FontSize="11" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
+                            <TextBlock Grid.Column="0" Text="Mon" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="Tue" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Text="Wed" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                            <TextBlock Grid.Column="3" Text="Thu" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                            <TextBlock Grid.Column="4" Text="Fri" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                            <TextBlock Grid.Column="5" Text="Sat" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                            <TextBlock Grid.Column="6" Text="Sun" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
                         </Grid>
-
-                        <TextBlock Grid.Row="2"
-                                   Text="{x:Bind ViewModel.WeekdayScaleText, Mode=OneWay}"
-                                   Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                     </Grid>
                 </Border>
 
@@ -645,11 +636,14 @@
 
                         <ItemsRepeater ItemsSource="{x:Bind ViewModel.RecentSessions, Mode=OneWay}">
                             <ItemsRepeater.Layout>
-                                <StackLayout Spacing="10" />
+                                <StackLayout Spacing="8" />
                             </ItemsRepeater.Layout>
                             <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="viewmodels:RecentSessionItem">
-                                    <Grid ColumnSpacing="10" Padding="0,2">
+                                    <Grid Padding="10,8"
+                                          CornerRadius="8"
+                                          Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                          ColumnSpacing="10">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
@@ -673,9 +667,9 @@
 
                                         <TextBlock Grid.Column="2"
                                                    Text="{x:Bind DurationFormatted}"
-                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   VerticalAlignment="Center"
                                                    FontWeight="SemiBold"
-                                                   VerticalAlignment="Center" />
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </Grid>
                                 </DataTemplate>
                             </ItemsRepeater.ItemTemplate>

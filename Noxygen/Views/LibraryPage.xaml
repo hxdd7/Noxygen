@@ -12,14 +12,14 @@
         <converters:StringToImageSourceConverter x:Key="StringToImageConverter" />
     </Page.Resources>
 
-    <Grid Padding="36">
+    <Grid Padding="48">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <!-- Top Header & Command Bar -->
-        <Grid Grid.Row="0" Margin="0,0,0,24">
+        <Grid Grid.Row="0" Margin="0,0,12,24">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -48,7 +48,7 @@
                 </AppBarButton>
 
                 <AppBarElementContainer VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,12,0" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,4,0" VerticalAlignment="Center">
                         <ComboBox 
                             SelectedIndex="{x:Bind ViewModel.SelectedSortOption, Mode=TwoWay, Converter={StaticResource EnumToIntConverter}}"
                             Width="160"
@@ -65,16 +65,60 @@
         </Grid>
 
         <!-- Games Grid -->
-        <GridView Grid.Row="1" ItemsSource="{x:Bind ViewModel.DetectedGames, Mode=OneWay}" SelectionMode="None">
+        <GridView x:Name="GamesGridView"
+                  Grid.Row="1"
+                  ItemsSource="{x:Bind ViewModel.DetectedGames, Mode=OneWay}"
+                  SelectionMode="None"
+                  IsItemClickEnabled="True"
+                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                  ScrollViewer.HorizontalScrollMode="Disabled"
+                  ItemClick="GamesGridView_ItemClick"
+                  SizeChanged="GamesGridView_SizeChanged"
+                  ContainerContentChanging="GamesGridView_ContainerContentChanging">
+            <GridView.Resources>
+                <SolidColorBrush x:Key="GridViewItemBackgroundPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="GridViewItemBackgroundPressed" Color="Transparent" />
+                <SolidColorBrush x:Key="GridViewItemBackgroundSelected" Color="Transparent" />
+                <SolidColorBrush x:Key="GridViewItemBackgroundSelectedPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="GridViewItemBorderBrushPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="GridViewItemBorderBrushPressed" Color="Transparent" />
+            </GridView.Resources>
+            <GridView.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <ItemsWrapGrid x:Name="GamesWrapGrid"
+                                   Orientation="Horizontal"
+                                   ItemHeight="166" />
+                </ItemsPanelTemplate>
+            </GridView.ItemsPanel>
+            <GridView.ItemContainerStyle>
+                <Style TargetType="GridViewItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                    <Setter Property="Padding" Value="0" />
+                    <Setter Property="Margin" Value="0,0,16,16" />
+                    <Setter Property="CornerRadius" Value="8" />
+                    <Setter Property="MinWidth" Value="0" />
+                    <Setter Property="Background" Value="Transparent" />
+                </Style>
+            </GridView.ItemContainerStyle>
             <GridView.ItemTemplate>
                 <DataTemplate x:DataType="models:Game">
-                    <Grid Width="360" Height="150" Margin="0,0,12,12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" Padding="8">
+                    <Grid Height="150"
+                          HorizontalAlignment="Stretch"
+                          Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                          CornerRadius="8"
+                          Padding="8"
+                          DoubleTapped="GameCard_DoubleTapped">
 
-                        <!-- Context Menu -->
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
                         <Grid.ContextFlyout>
                             <MenuFlyout>
-                                <MenuFlyoutItem Text="View Details" 
-                                Click="ViewDetails_Click">
+                                <MenuFlyoutItem Text="View Details"
+                                                Click="ViewDetails_Click">
                                     <MenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE946;" />
                                     </MenuFlyoutItem.Icon>
@@ -86,7 +130,7 @@
                                 </MenuFlyoutItem>
                                 <MenuFlyoutItem Text="{x:Bind RunAsAdminMenuText, Mode=OneWay}" Click="ContextToggleRunAsAdmin_Click">
                                     <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="" />
+                                        <FontIcon Glyph="&#xE7EF;" />
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
 
@@ -99,16 +143,11 @@
                                 </MenuFlyoutItem>
                                 <MenuFlyoutItem Text="Remove Game" Click="ContextDeleteGame_Click">
                                     <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE74D;" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
+                                        <FontIcon Glyph="&#xE74D;" />
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
                             </MenuFlyout>
                         </Grid.ContextFlyout>
-
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="90" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
 
                         <!-- Cover Art Frame -->
                         <Grid Grid.Column="0" CornerRadius="6" Background="{ThemeResource LayerOnAcrylicFillColorDefaultBrush}">
@@ -117,26 +156,25 @@
                         </Grid>
 
                         <!-- Details Panel -->
-                        <Grid Grid.Column="1" Margin="12,4,4,4">
+                        <Grid Grid.Column="1" Margin="12,4,8,4">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="*" />
                                 <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
-                            <StackPanel Spacing="2" Margin="8,8,8,8">
-                                <TextBlock Text="{x:Bind Title}" 
-                                   Style="{StaticResource BodyStrongTextBlockStyle}" 
-                                   TextTrimming="CharacterEllipsis" 
-                                   MaxLines="1"/>
-                                <TextBlock Text="{x:Bind Company}" 
-                                   Style="{StaticResource CaptionTextBlockStyle}" 
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" 
-                                   TextTrimming="CharacterEllipsis" 
-                                   MaxLines="1"/>
+                            <StackPanel Grid.Row="0" Spacing="2" Margin="4,4,4,4">
+                                <TextBlock Text="{x:Bind Title}"
+                                           Style="{StaticResource BodyStrongTextBlockStyle}"
+                                           TextTrimming="CharacterEllipsis"
+                                           MaxLines="1" />
+                                <TextBlock Text="{x:Bind Company}"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           TextTrimming="CharacterEllipsis"
+                                           MaxLines="1" />
                             </StackPanel>
 
-                            <Grid Grid.Row="2" Margin="8,2,8,4" Height="24">
+                            <Grid Grid.Row="1" Margin="4,2,4,2" Height="26">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
@@ -144,11 +182,10 @@
 
                                 <!-- Size Text + Admin Badge -->
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                    <TextBlock 
-                                        Text="{x:Bind DisplaySize}" 
-                                        Style="{StaticResource CaptionTextBlockStyle}" 
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        VerticalAlignment="Center"/>
+                                    <TextBlock Text="{x:Bind DisplaySize}"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               VerticalAlignment="Center" />
 
                                     <Border Background="{ThemeResource SystemAccentColorLight2}"
                                             CornerRadius="4"
@@ -163,29 +200,23 @@
                                 </StackPanel>
 
                                 <!-- Action Container (Play Button + Loading Ring) -->
-                                <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
-
-                                    <!-- Play Button -->
-                                    <Button 
-                                        x:Name="PlayButton"
-                                        Click="PlayButton_Click"
-                                        Tag="{x:Bind ExecutablePath}"
-                                        Width="24" 
-                                        Height="24"
-                                        Padding="0"
-                                        ToolTipService.ToolTip="Play Game">
-                                        <FontIcon Glyph="&#xE768;" FontSize="10"/>
+                                <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,0">
+                                    <Button x:Name="PlayButton"
+                                            Click="PlayButton_Click"
+                                            Tag="{x:Bind ExecutablePath}"
+                                            Width="24"
+                                            Height="24"
+                                            Padding="0"
+                                            ToolTipService.ToolTip="Play Game">
+                                        <FontIcon Glyph="&#xE768;" FontSize="10" />
                                     </Button>
 
-                                    <!-- Loading Ring (Hidden by Default) -->
-                                    <ProgressRing 
-                                        x:Name="LoadingRing"
-                                        IsActive="False"
-                                        Visibility="Collapsed"
-                                        Width="18"
-                                        Height="18"
-                                        Margin="7,3,7,3"/>
-
+                                    <ProgressRing x:Name="LoadingRing"
+                                                  IsActive="False"
+                                                  Visibility="Collapsed"
+                                                  Width="18"
+                                                  Height="18"
+                                                  Margin="3,3,3,3" />
                                 </Grid>
                             </Grid>
                         </Grid>

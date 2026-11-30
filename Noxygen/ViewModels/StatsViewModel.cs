@@ -2,17 +2,29 @@
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using Noxygen.Converters;
 using Noxygen.Models;
 using Noxygen.Services;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel.DataAnnotations;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
+using System.Reflection.PortableExecutable;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using Windows.UI;
+using Windows.UI.Text;
 using Windows.UI.ViewManagement;
+using static System.Net.Mime.MediaTypeNames;
 
 namespace Noxygen.ViewModels;
 
@@ -87,7 +99,13 @@ public partial class StatsViewModel : ObservableObject
     private string _peakWeekdayText = "Peak: —";
 
     [ObservableProperty]
-    private string _weekdayScaleText = "Scale: 0 mins max";
+    private string _weekdayScaleText = "Scale: 0 mins max avg";
+
+    [ObservableProperty]
+    private string _weekdayScaleMaxText = "0 mins";
+
+    [ObservableProperty]
+    private string _weekdayScaleMidText = "0 mins";
 
     [ObservableProperty]
     private string _heatmapSummaryText = "0 playtime in the last year";
@@ -122,8 +140,9 @@ public partial class StatsViewModel : ObservableObject
             {
                 DayLabel = ShortWeekdayLabels[i],
                 Minutes = 0,
+                ActiveDayCount = 0,
                 BarHeight = 0,
-                TooltipText = $"{ShortWeekdayLabels[i]}: 0 mins"
+                TooltipText = $"{ShortWeekdayLabels[i]}: No playtime recorded"
             });
         }
 
@@ -189,7 +208,7 @@ public partial class StatsViewModel : ObservableObject
         ShowTodayButton = _inspectedDate != DateTime.Today;
 
         bool isDark = _currentTheme == ElementTheme.Dark ||
-            (_currentTheme == ElementTheme.Default && Application.Current?.RequestedTheme == ApplicationTheme.Dark);
+            (_currentTheme == ElementTheme.Default && Microsoft.UI.Xaml.Application.Current?.RequestedTheme == ApplicationTheme.Dark);
 
         Brush highlightBrush = isDark
             ? new SolidColorBrush(Color.FromArgb(95, 203, 213, 225))
@@ -296,7 +315,7 @@ public partial class StatsViewModel : ObservableObject
         }
 
         bool isDark = _currentTheme == ElementTheme.Dark ||
-            (_currentTheme == ElementTheme.Default && Application.Current?.RequestedTheme == ApplicationTheme.Dark);
+            (_currentTheme == ElementTheme.Default && Microsoft.UI.Xaml.Application.Current?.RequestedTheme == ApplicationTheme.Dark);
 
         Brush emptyBrush = isDark
             ? new SolidColorBrush(Color.FromArgb(255, 23, 28, 34))
@@ -343,7 +362,7 @@ public partial class StatsViewModel : ObservableObject
         }
         catch
         {
-            if (Application.Current?.Resources.TryGetValue("SystemAccentColor", out var resource) == true &&
+            if (Microsoft.UI.Xaml.Application.Current?.Resources.TryGetValue("SystemAccentColor", out var resource) == true &&
                 resource is Color resourceColor)
             {
                 return resourceColor;
@@ -443,7 +462,9 @@ public partial class StatsViewModel : ObservableObject
             TotalSessionsCount = 0;
             PeriodFavoriteGameTitle = "No sessions in period";
             PeakWeekdayText = "Peak: —";
-            WeekdayScaleText = "Scale: 0 mins max";
+            WeekdayScaleText = "Scale: 0 mins max avg";
+            WeekdayScaleMaxText = "0 mins";
+            WeekdayScaleMidText = "0 mins";
             TopPlayedGames.Clear();
             BuildWeekdayBars(Array.Empty<PlaytimeSession>());
             return;
@@ -513,34 +534,62 @@ public partial class StatsViewModel : ObservableObject
             }
         }
 
-        var totalsByDay = sessions
-            .GroupBy(s => s.StartTime.DayOfWeek)
+        // Group by actual calendar date first so each active date of a weekday counts once
+        var minutesByCalendarDate = sessions
+            .Where(s => s != null && s.Duration.TotalMinutes >= 1)
+            .GroupBy(s => s.StartTime.Date)
             .ToDictionary(g => g.Key, g => g.Sum(s => s.Duration.TotalMinutes));
 
-        double maxMins = OrderedWeekdays.Max(d => totalsByDay.TryGetValue(d, out var m) ? m : 0);
-        WeekdayScaleText = maxMins > 0 ? $"Scale: {FormatPlaytime(maxMins)} max" : "Scale: 0 mins max";
+        var averagesByDay = new Dictionary<DayOfWeek, (double AvgMins, int ActiveDays)>();
+
+        foreach (var dow in OrderedWeekdays)
+        {
+            var activeDayTotals = minutesByCalendarDate
+                .Where(kvp => kvp.Key.DayOfWeek == dow && kvp.Value > 0)
+                .Select(kvp => kvp.Value)
+                .ToList();
+
+            int activeDays = activeDayTotals.Count;
+            double avgMins = activeDays > 0 ? activeDayTotals.Average() : 0.0;
+            averagesByDay[dow] = (avgMins, activeDays);
+        }
+
+        double maxAvgMins = OrderedWeekdays.Max(d => averagesByDay[d].AvgMins);
+        double scaleMaxMins = maxAvgMins;
+
+        WeekdayScaleMaxText = scaleMaxMins > 0 ? FormatPlaytime(scaleMaxMins) : "0 mins";
+        WeekdayScaleMidText = scaleMaxMins > 0 ? FormatPlaytime(scaleMaxMins * 0.5) : "0 mins";
+        WeekdayScaleText = maxAvgMins > 0
+            ? $"Scale: {FormatPlaytime(maxAvgMins)} max avg"
+            : "Scale: 0 mins max avg";
 
         var peakEntry = OrderedWeekdays
-            .Select(d => new { Day = d, Mins = totalsByDay.TryGetValue(d, out var m) ? m : 0 })
-            .OrderByDescending(x => x.Mins)
+            .Select(d => new { Day = d, averagesByDay[d].AvgMins, averagesByDay[d].ActiveDays })
+            .OrderByDescending(x => x.AvgMins)
             .FirstOrDefault();
 
-        PeakWeekdayText = (peakEntry != null && peakEntry.Mins > 0)
-            ? $"Peak: {CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedDayName(peakEntry.Day)} ({FormatPlaytime(peakEntry.Mins)})"
+        PeakWeekdayText = (peakEntry != null && peakEntry.AvgMins > 0)
+            ? $"Peak: {CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedDayName(peakEntry.Day)} ({FormatPlaytime(peakEntry.AvgMins)} avg)"
             : "Peak: —";
 
-        const double maxBarHeight = 112.0;
+        const double maxBarHeight = 148.0;
 
         for (int i = 0; i < OrderedWeekdays.Length; i++)
         {
-            double mins = totalsByDay.TryGetValue(OrderedWeekdays[i], out var m) ? m : 0;
-            double height = maxMins > 0 && mins > 0
-                ? Math.Max(8.0, (mins / maxMins) * maxBarHeight)
+            var dow = OrderedWeekdays[i];
+            var (avgMins, activeDays) = averagesByDay[dow];
+
+            double height = scaleMaxMins > 0 && avgMins > 0
+                ? Math.Max(6.0, (avgMins / scaleMaxMins) * maxBarHeight)
                 : 0.0;
 
-            WeekdayBars[i].Minutes = mins;
+            string fullDayName = CultureInfo.InvariantCulture.DateTimeFormat.GetDayName(dow);
+            WeekdayBars[i].Minutes = avgMins;
+            WeekdayBars[i].ActiveDayCount = activeDays;
             WeekdayBars[i].BarHeight = height;
-            WeekdayBars[i].TooltipText = $"{ShortWeekdayLabels[i]}: {FormatPlaytime(mins)}";
+            WeekdayBars[i].TooltipText = activeDays > 0
+                ? $"{fullDayName}: {FormatPlaytime(avgMins)} avg ({activeDays} {(activeDays == 1 ? "active day" : "active days")})"
+                : $"{fullDayName}: No playtime recorded";
         }
     }
 
@@ -636,7 +685,10 @@ public partial class WeekdayBarItem : ObservableObject
 {
     public string DayLabel { get; set; } = string.Empty;
     public double Minutes { get; set; }
-    public string TooltipText { get; set; } = string.Empty;
+    public int ActiveDayCount { get; set; }
+
+    [ObservableProperty]
+    private string _tooltipText = string.Empty;
 
     [ObservableProperty]
     private double _barHeight;

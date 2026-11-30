@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Noxygen.Models;
 using Noxygen.ViewModels;
@@ -16,6 +17,13 @@ namespace Noxygen.Views;
 
 public sealed partial class LibraryPage : Page
 {
+    private const double CardGap = 16.0;
+    private const double MinCardWidth = 310.0;
+    private const double ScrollbarGutter = 12.0;
+    private const int MaxColumns = 4;
+
+    private double _currentSlotWidth = 376.0;
+
     public LibraryViewModel ViewModel { get; } = new();
 
     public LibraryPage()
@@ -28,6 +36,103 @@ public sealed partial class LibraryPage : Page
     {
         base.OnNavigatedTo(e);
         await ViewModel.InitializeAsync();
+        UpdateCardWidths(GetAvailableGridWidth());
+    }
+
+    private void GamesGridView_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width > 0)
+        {
+            UpdateCardWidths(GetAvailableGridWidth(e.NewSize.Width));
+        }
+    }
+
+    private void GamesGridView_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (args.ItemContainer is GridViewItem item)
+        {
+            ApplySlotWidth(item);
+        }
+    }
+
+    private double GetAvailableGridWidth(double fallbackWidth = 0)
+    {
+        if (GamesGridView != null)
+        {
+            var scrollViewer = FindChild<ScrollViewer>(GamesGridView);
+            if (scrollViewer != null && scrollViewer.ViewportWidth > 0)
+            {
+                return Math.Max(200.0, scrollViewer.ViewportWidth);
+            }
+
+            if (GamesGridView.ActualWidth > 0)
+            {
+                return Math.Max(200.0, GamesGridView.ActualWidth - ScrollbarGutter);
+            }
+        }
+
+        return Math.Max(200.0, fallbackWidth - ScrollbarGutter);
+    }
+
+    private void UpdateCardWidths(double usableWidth)
+    {
+        if (usableWidth <= 0 || GamesGridView == null) return;
+
+        int columns = (int)Math.Floor((usableWidth + CardGap) / (MinCardWidth + CardGap));
+        columns = Math.Clamp(columns, 1, MaxColumns);
+
+        // Full slot width includes card width + right CardGap (16px)
+        double slotWidth = Math.Floor(usableWidth / columns);
+        double cardWidth = Math.Max(MinCardWidth - CardGap, slotWidth - CardGap);
+        slotWidth = cardWidth + CardGap;
+
+        if (Math.Abs(cardWidth - _currentSlotWidth) < 0.5) return;
+        _currentSlotWidth = cardWidth;
+
+        if (GamesGridView.ItemsPanelRoot is ItemsWrapGrid wrapGrid)
+        {
+            wrapGrid.ItemWidth = slotWidth;
+        }
+
+        for (int i = 0; i < GamesGridView.Items.Count; i++)
+        {
+            if (GamesGridView.ContainerFromIndex(i) is GridViewItem container)
+            {
+                ApplySlotWidth(container);
+            }
+        }
+    }
+
+    private void ApplySlotWidth(GridViewItem container)
+    {
+        container.Width = _currentSlotWidth;
+
+        if (container.ContentTemplateRoot is FrameworkElement root)
+        {
+            root.ClearValue(FrameworkElement.WidthProperty);
+            root.HorizontalAlignment = HorizontalAlignment.Stretch;
+        }
+    }
+
+    private static T? FindChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(parent);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T typedChild)
+            {
+                return typedChild;
+            }
+
+            var nested = FindChild<T>(child);
+            if (nested != null)
+            {
+                return nested;
+            }
+        }
+
+        return null;
     }
 
     private async void ContextEditGame_Click(object sender, RoutedEventArgs e)
@@ -63,10 +168,8 @@ public sealed partial class LibraryPage : Page
 
         try
         {
-            // 1. Record to Recent Games history
             Noxygen.Services.RecentGamesService.AddRecentGame(game.Title);
 
-            // 2. Initialize Playtime Tracker
             var playtimeTracker = new PlaytimeTrackerService();
             var sessionStartTime = DateTime.Now;
 
@@ -74,19 +177,16 @@ public sealed partial class LibraryPage : Page
             bool isRiotLaunch = IsRiotGame(game);
             string? targetExeName = ResolveTrackedProcessName(game, isRiotLaunch);
 
-            // 3. Handle Steam Protocol Launch
             if (string.Equals(game.Launcher, "Steam", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(game.AppId))
             {
                 var uri = new Uri($"steam://run/{game.AppId}");
                 await Windows.System.Launcher.LaunchUriAsync(uri);
             }
-            // 4. Handle Epic Games Protocol Launch
             else if (string.Equals(game.Launcher, "Epic", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(game.AppId))
             {
                 var uri = new Uri($"com.epicgames.launcher://apps/{game.AppId}?action=launch");
                 await Windows.System.Launcher.LaunchUriAsync(uri);
             }
-            // 4b. Handle Riot Client Launch (RiotClientServices exits immediately after handing off)
             else if (isRiotLaunch)
             {
                 var riotStartInfo = BuildRiotClientStartInfo(game);
@@ -98,7 +198,6 @@ public sealed partial class LibraryPage : Page
 
                 Process.Start(riotStartInfo);
             }
-            // 5. Fallback to Direct Executable Execution
             else
             {
                 if (string.IsNullOrWhiteSpace(game.ExecutablePath) || !File.Exists(game.ExecutablePath))
@@ -118,7 +217,6 @@ public sealed partial class LibraryPage : Page
                 launchedProcess = Process.Start(startInfo);
             }
 
-            // 6. Hide Window to Tray
             if (App.MainWindow != null)
             {
                 var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
@@ -126,7 +224,6 @@ public sealed partial class LibraryPage : Page
                 Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId)?.Hide();
             }
 
-            // 7. Track actual game process rather than bootstrapper/launcher exit
             if (launchedProcess != null && !isRiotLaunch)
             {
                 launchedProcess.EnableRaisingEvents = true;
@@ -141,7 +238,6 @@ public sealed partial class LibraryPage : Page
             {
                 _ = Task.Run(async () =>
                 {
-                    // Wait for Riot Client / launcher handoff and user to press Play
                     await Task.Delay(isRiotLaunch ? 8000 : 4000);
 
                     Process? gameProc = null;
@@ -156,7 +252,6 @@ public sealed partial class LibraryPage : Page
                         await Task.Delay(2500);
                     }
 
-                    // Start counting playtime once the real game process is active
                     var activeStartTime = DateTime.Now;
 
                     gameProc.EnableRaisingEvents = true;
@@ -171,7 +266,6 @@ public sealed partial class LibraryPage : Page
             }
             else if (isRiotLaunch)
             {
-                // Fallback if process name couldn't be determined: restore after a short grace period
                 _ = Task.Run(async () =>
                 {
                     await Task.Delay(15000);
