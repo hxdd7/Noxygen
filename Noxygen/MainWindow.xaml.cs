@@ -1,6 +1,3 @@
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
-using H.NotifyIcon;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -8,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
+using Noxygen.Helpers;
 using Noxygen.Models;
 using Noxygen.Services;
 using Noxygen.ViewModels;
@@ -15,11 +13,9 @@ using Noxygen.Views;
 using System;
 using System.IO;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
 using Windows.Storage;
-using Windows.UI;
 using Windows.UI.StartScreen;
 using WinRT.Interop;
 
@@ -29,11 +25,9 @@ public partial class MainWindow : Window
 {
     public MainViewModel ViewModel { get; } = new();
     private readonly GameDataService _dataService = new();
-    private bool _isWindowVisible = true;
-    private MenuFlyoutItem? _toggleMenuItem;
-    private FontIcon? _toggleMenuIcon;
     private List<Game> _cachedGames = new();
     private readonly LauncherDataService _launcherService = new();
+    private SystemTrayHelper? _trayHelper;
 
     // Dynamic game sidebar tab
     private NavigationViewItem? _dynamicGameNavItem;
@@ -41,22 +35,62 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         this.InitializeComponent();
+        this.Title = "Noxygen";
 
         ExtendsContentIntoTitleBar = true;
 
         SetTitleBar(AppTitleBar);
         MaximizeWindow();
         RefreshGlobalGamesCache();
+        EnsureTrayIconInitialized();
 
         if (this.Content is FrameworkElement rootElement)
         {
             rootElement.Loaded += (s, e) => ApplySavedTheme(rootElement);
         }
+
+        Closed += (_, _) => DisposeTrayIcon();
+    }
+
+    public void EnsureTrayIconInitialized()
+    {
+        if (_trayHelper != null) return;
+
+        _trayHelper = new SystemTrayHelper(
+            this,
+            "Noxygen",
+            onOpen: () =>
+            {
+                if (Application.Current is App app)
+                {
+                    app.BringWindowToFront();
+                }
+            },
+            onMinimizeToTray: () =>
+            {
+                if (Application.Current is App app)
+                {
+                    app.MinimizeToTray();
+                }
+            },
+            onExit: () =>
+            {
+                if (Application.Current is App app)
+                {
+                    app.ExitAppCompletely();
+                }
+            });
+    }
+
+    public void DisposeTrayIcon()
+    {
+        _trayHelper?.Dispose();
+        _trayHelper = null;
     }
 
     private void MaximizeWindow()
     {
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        var hwnd = WindowNative.GetWindowHandle(this);
         var windowId = Win32Interop.GetWindowIdFromWindow(hwnd);
         var appWindow = AppWindow.GetFromWindowId(windowId);
 
@@ -310,7 +344,7 @@ public partial class MainWindow : Window
 
     private void ApplySavedTheme(FrameworkElement rootElement)
     {
-        var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
+        var localSettings = ApplicationData.Current.LocalSettings;
         if (localSettings.Values.TryGetValue("AppSelectedTheme", out var savedTheme))
         {
             int themeIndex = (int)savedTheme;
@@ -328,9 +362,9 @@ public partial class MainWindow : Window
 
     public void UpdateTitleBarTheme(ElementTheme currentTheme)
     {
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(hwnd);
-        var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId);
+        var hwnd = WindowNative.GetWindowHandle(this);
+        var windowId = Win32Interop.GetWindowIdFromWindow(hwnd);
+        var appWindow = AppWindow.GetFromWindowId(windowId);
 
         if (appWindow != null && appWindow.TitleBar != null)
         {
@@ -344,13 +378,13 @@ public partial class MainWindow : Window
             {
                 appWindow.TitleBar.ButtonForegroundColor = Colors.White;
                 appWindow.TitleBar.ButtonHoverForegroundColor = Colors.White;
-                appWindow.TitleBar.ButtonHoverBackgroundColor = Color.FromArgb(20, 255, 255, 255);
+                appWindow.TitleBar.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(20, 255, 255, 255);
             }
             else
             {
                 appWindow.TitleBar.ButtonForegroundColor = Colors.Black;
                 appWindow.TitleBar.ButtonHoverForegroundColor = Colors.Black;
-                appWindow.TitleBar.ButtonHoverBackgroundColor = Color.FromArgb(20, 0, 0, 0);
+                appWindow.TitleBar.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(20, 0, 0, 0);
             }
         }
     }
@@ -478,7 +512,7 @@ public partial class MainWindow : Window
                 }
                 catch (Exception ex)
                 {
-                    System.Diagnostics.Debug.WriteLine($"[Icon Load Error] {launcher.Name}: {ex.Message}");
+                    Debug.WriteLine($"[Icon Load Error] {launcher.Name}: {ex.Message}");
                     iconElement = new FontIcon { Glyph = "\uE7FC", FontSize = 16 };
                 }
             }
@@ -581,9 +615,9 @@ public partial class MainWindow : Window
                 }
 
                 // 2. If it's a local file path anywhere on disk
-                if (System.IO.File.Exists(iconPath))
+                if (File.Exists(iconPath))
                 {
-                    string localFolder = Windows.Storage.ApplicationData.Current.LocalFolder.Path;
+                    string localFolder = ApplicationData.Current.LocalFolder.Path;
 
                     if (iconPath.StartsWith(localFolder, StringComparison.OrdinalIgnoreCase))
                     {
@@ -592,11 +626,11 @@ public partial class MainWindow : Window
                     }
                     else
                     {
-                        string fileName = System.IO.Path.GetFileName(iconPath);
-                        string destPath = System.IO.Path.Combine(localFolder, "Cache", fileName);
+                        string fileName = Path.GetFileName(iconPath);
+                        string destPath = Path.Combine(localFolder, "Cache", fileName);
 
-                        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(destPath)!);
-                        System.IO.File.Copy(iconPath, destPath, true);
+                        Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+                        File.Copy(iconPath, destPath, true);
 
                         return new Uri($"ms-appdata:///local/Cache/{fileName}");
                     }
@@ -605,7 +639,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"[JumpList Icon Error] {ex.Message}");
+            Debug.WriteLine($"[JumpList Icon Error] {ex.Message}");
         }
 
         // Fallback: If no custom icon URL is set, use the default app logo (Noxygen.png)

@@ -17,6 +17,7 @@ public partial class SettingsViewModel : ObservableObject
 {
     private const string SelectedThemeKey = "AppSelectedTheme";
     private const string JumpListModeKey = "JumpListDisplayMode";
+    private const string MinimizeOnGameLaunchKey = "MinimizeAppOnGameLaunch";
     private readonly LauncherDataService _launcherService = new();
     private readonly PlaytimeTrackerService _playtimeTrackerService = new();
 
@@ -25,6 +26,9 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private int _jumpListModeIndex;
+
+    [ObservableProperty]
+    private bool _minimizeOnGameLaunch = true;
 
     public SettingsViewModel()
     {
@@ -48,6 +52,17 @@ public partial class SettingsViewModel : ObservableObject
         else
         {
             _jumpListModeIndex = 0; // Default to Pinned Games
+        }
+
+        // Load saved Minimize on Game Launch preference
+        if (localSettings.Values.TryGetValue(MinimizeOnGameLaunchKey, out var savedMinimizeOnLaunch) &&
+            savedMinimizeOnLaunch is bool minimizeBool)
+        {
+            _minimizeOnGameLaunch = minimizeBool;
+        }
+        else
+        {
+            _minimizeOnGameLaunch = true;
         }
     }
 
@@ -82,6 +97,22 @@ public partial class SettingsViewModel : ObservableObject
         {
             mainWindow.UpdateTaskbarJumpList();
         }
+    }
+
+    partial void OnMinimizeOnGameLaunchChanged(bool value)
+    {
+        ApplicationData.Current.LocalSettings.Values[MinimizeOnGameLaunchKey] = value;
+    }
+
+    public static bool ShouldMinimizeOnGameLaunch()
+    {
+        if (ApplicationData.Current.LocalSettings.Values.TryGetValue(MinimizeOnGameLaunchKey, out var saved) &&
+            saved is bool value)
+        {
+            return value;
+        }
+
+        return true;
     }
 
     public static void ApplyTheme(int themeIndex)

@@ -21,7 +21,7 @@
         <Grid x:Name="AppTitleBar" Grid.Row="0" Height="48" Background="Transparent">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0" Spacing="4">
 
-                <Button 
+                <Button
                     x:Name="TitleBarBackButton"
                     Click="TitleBarBackButton_Click"
                     Width="40" Height="44"
@@ -32,7 +32,7 @@
                     <FontIcon Glyph="&#xE72B;" FontSize="11"/>
                 </Button>
 
-                <Button 
+                <Button
                     x:Name="TitleBarPaneToggleButton"
                     Click="TitleBarPaneToggleButton_Click"
                     Style="{StaticResource SubtleButtonStyle}"
@@ -43,18 +43,19 @@
                     <FontIcon Glyph="&#xE700;" FontSize="14"/>
                 </Button>
 
-                <Image 
-                    Source="ms-appx:///Assets/Noxygen.png" 
-                    Width="16" 
-                    Height="16" 
-                    VerticalAlignment="Center" 
+                <Image
+                    Source="ms-appx:///Assets/Noxygen.png"
+                    Width="16"
+                    Height="16"
+                    VerticalAlignment="Center"
                     Margin="6,0,0,0"/>
 
-                <TextBlock 
-                    Text="Noxygen" 
-                    VerticalAlignment="Center" 
+                <TextBlock
+                    Text="Noxygen"
+                    VerticalAlignment="Center"
                     Style="{StaticResource CaptionTextBlockStyle}"
                     FontWeight="SemiBold"
+                    TextTrimming="CharacterEllipsis"
                     Margin="18,0,0,0"/>
             </StackPanel>
         </Grid>
@@ -72,7 +73,7 @@
             Loaded="NavView_Loaded">
 
             <NavigationView.AutoSuggestBox>
-                <AutoSuggestBox 
+                <AutoSuggestBox
                     x:Name="NavSearchBox"
                     PlaceholderText="Search games..."
                     QueryIcon="Find"
@@ -95,12 +96,12 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
 
-                <NavigationViewItemHeader x:Name="LaunchersHeader" 
-                      Content="Launchers" 
+                <NavigationViewItemHeader x:Name="LaunchersHeader"
+                      Content="Launchers"
                       Visibility="Collapsed" />
 
-                <NavigationViewItemHeader x:Name="PinnedGamesHeader" 
-                      Content="Pinned Games" 
+                <NavigationViewItemHeader x:Name="PinnedGamesHeader"
+                      Content="Pinned Games"
                       Visibility="Collapsed" />
             </NavigationView.MenuItems>
 

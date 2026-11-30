@@ -52,6 +52,17 @@
                     </ComboBox>
                 </labs:SettingsCard>
 
+                <!-- Minimize App on Game Launch -->
+                <labs:SettingsCard
+                    Header="Minimize app on game launch"
+                    Description="Hide Noxygen to the system tray when launching a game. Clicking the app again restores the window.">
+                    <labs:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE738;" />
+                    </labs:SettingsCard.HeaderIcon>
+
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.MinimizeOnGameLaunch, Mode=TwoWay}" />
+                </labs:SettingsCard>
+
                 <!-- Scan Installed Launchers Card -->
                 <labs:SettingsCard 
                     Header="Scan Game Launchers"

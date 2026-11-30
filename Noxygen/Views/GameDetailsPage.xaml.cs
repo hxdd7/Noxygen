@@ -174,8 +174,8 @@ public sealed partial class GameDetailsPage : Page
                 launchedProcess = Process.Start(startInfo);
             }
 
-            // 6. Hide Window to Tray
-            if (App.MainWindow != null)
+            // 6. Hide Window to Tray if enabled in Settings
+            if (SettingsViewModel.ShouldMinimizeOnGameLaunch() && App.MainWindow != null)
             {
                 var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
                 var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(windowHandle);

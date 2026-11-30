@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.Windows.AppLifecycle;
 using Noxygen.Models;
 using Noxygen.Services;
+using Noxygen.ViewModels;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -10,6 +11,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Windows.ApplicationModel.Activation;
 using Windows.Storage;
+using WinRT.Interop;
 
 namespace Noxygen;
 
@@ -56,7 +58,7 @@ public partial class App : Application
 
     protected override async void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
-        // 1. Enforce Single-Instance so clicking the taskbar doesn't spawn duplicate windows
+        // 1. Enforce Single-Instance so clicking the taskbar or Start menu doesn't spawn duplicate windows
         var mainInstance = AppInstance.FindOrRegisterForKey("NoxygenMainInstance");
         if (!mainInstance.IsCurrent)
         {
@@ -66,7 +68,7 @@ public partial class App : Application
             return;
         }
 
-        // Listen for Jump List clicks while Noxygen is already running
+        // Listen for Jump List and taskbar/Start menu activations while Noxygen is already running
         mainInstance.Activated += OnAppInstanceActivated;
 
         // 2. Extract Jump List arguments on cold start
@@ -87,20 +89,24 @@ public partial class App : Application
         MainWindow.Activate();
     }
 
-    private async void OnAppInstanceActivated(object? sender, AppActivationArguments e)
+    private void OnAppInstanceActivated(object? sender, AppActivationArguments e)
     {
         if (e.Kind == ExtendedActivationKind.Launch && e.Data is ILaunchActivatedEventArgs launchArgs)
         {
             string? gameTitle = ExtractGameTitleFromArgs(launchArgs.Arguments);
             if (!string.IsNullOrEmpty(gameTitle))
             {
-                // WARM START: App is already open, so hide it, launch game, and restore when game closes
+                // WARM START via Jump List: Launch game, optionally hide if enabled, and restore when game closes
                 MainWindow?.DispatcherQueue.TryEnqueue(async () =>
                 {
                     await LaunchGameWhenAppIsOpenAsync(gameTitle);
                 });
+                return;
             }
         }
+
+        // Clicking the app again from the Start menu or taskbar while running/hidden brings the window back
+        BringWindowToFront();
     }
 
     private string? ExtractGameTitleFromArgs(string[] args)
@@ -177,7 +183,7 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Used when the app is ALREADY OPEN (Warm Start via Jump List). Hides the app, launches the game, tracks playtime, and restores the window when closed.
+    /// Used when the app is ALREADY OPEN (Warm Start via Jump List). Optionally hides the app if enabled, launches the game, tracks playtime, and restores the window when closed.
     /// </summary>
     private async Task LaunchGameWhenAppIsOpenAsync(string title)
     {
@@ -225,16 +231,10 @@ public partial class App : Application
                 });
             }
 
-            // Hide Noxygen window
-            MainWindow?.DispatcherQueue.TryEnqueue(() =>
+            if (SettingsViewModel.ShouldMinimizeOnGameLaunch())
             {
-                if (MainWindow != null)
-                {
-                    var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(MainWindow);
-                    var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(windowHandle);
-                    Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId)?.Hide();
-                }
-            });
+                MinimizeToTray();
+            }
 
             if (launchedProcess != null && !isRiotLaunch)
             {
@@ -378,13 +378,31 @@ public partial class App : Application
         };
     }
 
+    public void MinimizeToTray()
+    {
+        MainWindow?.DispatcherQueue.TryEnqueue(() =>
+        {
+            if (MainWindow is MainWindow mainWindow)
+            {
+                mainWindow.EnsureTrayIconInitialized();
+            }
+
+            if (MainWindow != null)
+            {
+                var windowHandle = WindowNative.GetWindowHandle(MainWindow);
+                var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(windowHandle);
+                Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId)?.Hide();
+            }
+        });
+    }
+
     private void RestoreWindow()
     {
         MainWindow?.DispatcherQueue.TryEnqueue(() =>
         {
             if (MainWindow != null)
             {
-                var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(MainWindow);
+                var windowHandle = WindowNative.GetWindowHandle(MainWindow);
                 var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(windowHandle);
                 Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId)?.Show();
                 MainWindow.Activate();
@@ -406,16 +424,49 @@ public partial class App : Application
         {
             if (MainWindow is MainWindow mainWindow)
             {
-                mainWindow.Activate();
+                var hwnd = WindowNative.GetWindowHandle(mainWindow);
+                var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(hwnd);
+                var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId);
 
-                var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(mainWindow);
-                if (hwnd != IntPtr.Zero)
+                appWindow?.Show();
+
+                if (appWindow?.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter &&
+                    presenter.State == Microsoft.UI.Windowing.OverlappedPresenterState.Maximized)
+                {
+                    presenter.Maximize();
+                }
+                else if (hwnd != IntPtr.Zero)
                 {
                     ShowWindow(hwnd, SW_RESTORE);
+                }
+
+                mainWindow.Activate();
+
+                if (hwnd != IntPtr.Zero)
+                {
                     SetForegroundWindow(hwnd);
                 }
             }
         });
+    }
+
+    public void ExitAppCompletely()
+    {
+        if (MainWindow is MainWindow mainWindow)
+        {
+            mainWindow.DisposeTrayIcon();
+        }
+
+        try
+        {
+            Exit();
+        }
+        catch
+        {
+            // Fallback for WinUI 3 non-UI/hidden thread termination
+        }
+
+        Process.GetCurrentProcess().Kill();
     }
 
     private void ApplyThemeOnStartup()

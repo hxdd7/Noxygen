@@ -217,7 +217,7 @@ public sealed partial class LibraryPage : Page
                 launchedProcess = Process.Start(startInfo);
             }
 
-            if (App.MainWindow != null)
+            if (SettingsViewModel.ShouldMinimizeOnGameLaunch() && App.MainWindow != null)
             {
                 var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
                 var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(windowHandle);
