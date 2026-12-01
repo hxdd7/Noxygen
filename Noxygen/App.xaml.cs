@@ -18,6 +18,7 @@ namespace Noxygen;
 public partial class App : Application
 {
     public static Window? MainWindow { get; private set; }
+    public bool IsExitingApp { get; private set; }
 
     public App()
     {
@@ -71,6 +72,9 @@ public partial class App : Application
         // Listen for Jump List and taskbar/Start menu activations while Noxygen is already running
         mainInstance.Activated += OnAppInstanceActivated;
 
+        var currentActivatedArgs = AppInstance.GetCurrent().GetActivatedEventArgs();
+        bool isStartupTaskLaunch = currentActivatedArgs.Kind == ExtendedActivationKind.StartupTask;
+
         // 2. Extract Jump List arguments on cold start
         string? gameToLaunch = ExtractGameTitleFromArgs(args.Arguments)
                                ?? ExtractGameTitleFromArgs(Environment.GetCommandLineArgs());
@@ -83,11 +87,37 @@ public partial class App : Application
             return;
         }
 
-        // 4. NORMAL START: Initialize MainWindow normally
+        bool startMinimized = HasMinimizedArg(args.Arguments)
+                              || HasMinimizedArg(Environment.GetCommandLineArgs())
+                              || (isStartupTaskLaunch && SettingsViewModel.GetStartupMode() == 2);
+
+        // 4. NORMAL START: Initialize MainWindow
         MainWindow = new MainWindow();
         ApplyThemeOnStartup();
-        MainWindow.Activate();
+
+        if (startMinimized)
+        {
+            if (MainWindow is MainWindow mw)
+            {
+                mw.EnsureTrayIconInitialized();
+            }
+
+            var windowHandle = WindowNative.GetWindowHandle(MainWindow);
+            var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(windowHandle);
+            Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId)?.Hide();
+        }
+        else
+        {
+            MainWindow.Activate();
+        }
     }
+
+    private static bool HasMinimizedArg(string[] args) =>
+        args.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
+
+    private static bool HasMinimizedArg(string? argString) =>
+        !string.IsNullOrWhiteSpace(argString) &&
+        argString.Contains("--minimized", StringComparison.OrdinalIgnoreCase);
 
     private void OnAppInstanceActivated(object? sender, AppActivationArguments e)
     {
@@ -452,6 +482,8 @@ public partial class App : Application
 
     public void ExitAppCompletely()
     {
+        IsExitingApp = true;
+
         if (MainWindow is MainWindow mainWindow)
         {
             mainWindow.DisposeTrayIcon();

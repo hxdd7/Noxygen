@@ -63,6 +63,41 @@
                     <ToggleSwitch IsOn="{x:Bind ViewModel.MinimizeOnGameLaunch, Mode=TwoWay}" />
                 </labs:SettingsCard>
 
+                <!-- Minimize to System Tray on Close -->
+                <labs:SettingsCard
+                    Header="Minimize to system tray on close"
+                    Description="Keep Noxygen running in the system tray when clicking the window close button instead of exiting.">
+                    <labs:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xEE47;" />
+                    </labs:SettingsCard.HeaderIcon>
+
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.MinimizeToTrayOnClose, Mode=TwoWay}" />
+                </labs:SettingsCard>
+
+                <!-- Open Noxygen Automatically on Login -->
+                <labs:SettingsCard
+                    Header="Open Noxygen automatically after you log into the computer"
+                    Description="Choose whether Noxygen starts normally, minimized to the tray, or not at all on sign-in.">
+                    <labs:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE7E8;" />
+                    </labs:SettingsCard.HeaderIcon>
+
+                    <ComboBox
+                        SelectedIndex="{x:Bind ViewModel.StartupModeIndex, Mode=TwoWay}"
+                        Width="180">
+                        <ComboBoxItem Content="No" />
+                        <ComboBoxItem Content="Yes" />
+                        <ComboBoxItem Content="Minimized" />
+                    </ComboBox>
+                </labs:SettingsCard>
+            </StackPanel>
+
+            <!-- Game launchers Section -->
+            <TextBlock Text="Library" 
+                       Style="{StaticResource BodyStrongTextBlockStyle}" 
+                       Margin="0,0,0,8"/>
+
+            <StackPanel Spacing="4" Margin="0,0,0,24">
                 <!-- Scan Installed Launchers Card -->
                 <labs:SettingsCard 
                     Header="Scan Game Launchers"

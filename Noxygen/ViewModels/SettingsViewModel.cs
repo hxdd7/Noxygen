@@ -7,6 +7,7 @@ using Noxygen.Services;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Windows.ApplicationModel;
 using Windows.Storage;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
@@ -18,8 +19,13 @@ public partial class SettingsViewModel : ObservableObject
     private const string SelectedThemeKey = "AppSelectedTheme";
     private const string JumpListModeKey = "JumpListDisplayMode";
     private const string MinimizeOnGameLaunchKey = "MinimizeAppOnGameLaunch";
+    private const string MinimizeToTrayOnCloseKey = "MinimizeAppToTrayOnClose";
+    private const string StartupModeKey = "OpenOnLoginMode"; // 0 = No, 1 = Yes, 2 = Minimized
+    private const string StartupTaskId = "NoxygenStartupTask";
+
     private readonly LauncherDataService _launcherService = new();
     private readonly PlaytimeTrackerService _playtimeTrackerService = new();
+    private bool _isInitializing;
 
     [ObservableProperty]
     private int _selectedThemeIndex;
@@ -30,8 +36,15 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _minimizeOnGameLaunch = true;
 
+    [ObservableProperty]
+    private bool _minimizeToTrayOnClose;
+
+    [ObservableProperty]
+    private int _startupModeIndex; // 0 = No, 1 = Yes, 2 = Minimized
+
     public SettingsViewModel()
     {
+        _isInitializing = true;
         var localSettings = ApplicationData.Current.LocalSettings;
 
         // Load saved theme preference (0 = Default, 1 = Light, 2 = Dark)
@@ -64,6 +77,31 @@ public partial class SettingsViewModel : ObservableObject
         {
             _minimizeOnGameLaunch = true;
         }
+
+        // Load saved Minimize to Tray on Close preference
+        if (localSettings.Values.TryGetValue(MinimizeToTrayOnCloseKey, out var savedMinimizeOnClose) &&
+            savedMinimizeOnClose is bool minimizeCloseBool)
+        {
+            _minimizeToTrayOnClose = minimizeCloseBool;
+        }
+        else
+        {
+            _minimizeToTrayOnClose = false;
+        }
+
+        // Load saved Startup on Login preference (0 = No, 1 = Yes, 2 = Minimized)
+        if (localSettings.Values.TryGetValue(StartupModeKey, out var savedStartupMode) &&
+            savedStartupMode is int startupModeVal &&
+            startupModeVal is >= 0 and <= 2)
+        {
+            _startupModeIndex = startupModeVal;
+        }
+        else
+        {
+            _startupModeIndex = 0;
+        }
+
+        _isInitializing = false;
     }
 
     partial void OnSelectedThemeIndexChanged(int value)
@@ -104,6 +142,54 @@ public partial class SettingsViewModel : ObservableObject
         ApplicationData.Current.LocalSettings.Values[MinimizeOnGameLaunchKey] = value;
     }
 
+    partial void OnMinimizeToTrayOnCloseChanged(bool value)
+    {
+        ApplicationData.Current.LocalSettings.Values[MinimizeToTrayOnCloseKey] = value;
+    }
+
+    partial void OnStartupModeIndexChanged(int value)
+    {
+        ApplicationData.Current.LocalSettings.Values[StartupModeKey] = value;
+
+        if (_isInitializing) return;
+
+        _ = ApplyStartupTaskAsync(value);
+    }
+
+    private static async Task ApplyStartupTaskAsync(int mode)
+    {
+        try
+        {
+            var task = await StartupTask.GetAsync(StartupTaskId);
+            if (task == null) return;
+
+            if (mode == 0) // No
+            {
+                task.Disable();
+            }
+            else // 1 = Yes, 2 = Minimized
+            {
+                if (task.State == StartupTaskState.DisabledByUser)
+                {
+                    await ShowMessageDialogAsync(
+                        "Startup Disabled in Windows",
+                        "Noxygen is currently disabled in Windows Startup settings. Open Task Manager > Startup apps (or Windows Settings > Apps > Startup) and enable Noxygen there.");
+                    return;
+                }
+
+                if (task.State != StartupTaskState.Enabled &&
+                    task.State != StartupTaskState.EnabledByPolicy)
+                {
+                    await task.RequestEnableAsync();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[StartupTask Error]: {ex.Message}");
+        }
+    }
+
     public static bool ShouldMinimizeOnGameLaunch()
     {
         if (ApplicationData.Current.LocalSettings.Values.TryGetValue(MinimizeOnGameLaunchKey, out var saved) &&
@@ -113,6 +199,29 @@ public partial class SettingsViewModel : ObservableObject
         }
 
         return true;
+    }
+
+    public static bool ShouldMinimizeToTrayOnClose()
+    {
+        if (ApplicationData.Current.LocalSettings.Values.TryGetValue(MinimizeToTrayOnCloseKey, out var saved) &&
+            saved is bool value)
+        {
+            return value;
+        }
+
+        return false;
+    }
+
+    public static int GetStartupMode()
+    {
+        if (ApplicationData.Current.LocalSettings.Values.TryGetValue(StartupModeKey, out var saved) &&
+            saved is int value &&
+            value is >= 0 and <= 2)
+        {
+            return value;
+        }
+
+        return 0;
     }
 
     public static void ApplyTheme(int themeIndex)

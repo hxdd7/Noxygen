@@ -40,6 +40,7 @@ public partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
 
         SetTitleBar(AppTitleBar);
+        RegisterCloseToTrayHandler();
         MaximizeWindow();
         RefreshGlobalGamesCache();
         EnsureTrayIconInitialized();
@@ -50,6 +51,26 @@ public partial class MainWindow : Window
         }
 
         Closed += (_, _) => DisposeTrayIcon();
+    }
+
+    private void RegisterCloseToTrayHandler()
+    {
+        var hwnd = WindowNative.GetWindowHandle(this);
+        var windowId = Win32Interop.GetWindowIdFromWindow(hwnd);
+        var appWindow = AppWindow.GetFromWindowId(windowId);
+
+        if (appWindow != null)
+        {
+            appWindow.Closing += (_, args) =>
+            {
+                if (Application.Current is App { IsExitingApp: false } app &&
+                    SettingsViewModel.ShouldMinimizeToTrayOnClose())
+                {
+                    args.Cancel = true;
+                    app.MinimizeToTray();
+                }
+            };
+        }
     }
 
     public void EnsureTrayIconInitialized()
