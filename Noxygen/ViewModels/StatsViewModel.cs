@@ -384,19 +384,19 @@ public partial class StatsViewModel : ObservableObject
 
     private Color GetCurrentAccentColor()
     {
+        if (Microsoft.UI.Xaml.Application.Current?.Resources.TryGetValue("AccentFillColorDefaultBrush", out var brushObj) == true &&
+            brushObj is SolidColorBrush solidBrush)
+        {
+            return solidBrush.Color;
+        }
+
         try
         {
             return _uiSettings.GetColorValue(UIColorType.Accent);
         }
         catch
         {
-            if (Microsoft.UI.Xaml.Application.Current?.Resources.TryGetValue("SystemAccentColor", out var resource) == true &&
-                resource is Color resourceColor)
-            {
-                return resourceColor;
-            }
-
-            return Colors.DodgerBlue;
+            return Color.FromArgb(255, 76, 194, 255);
         }
     }
 
