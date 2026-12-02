@@ -9,6 +9,7 @@ using Noxygen.Services.Contracts;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -310,6 +311,24 @@ public partial class LibraryViewModel : ObservableObject
         }
     }
 
+    public static async Task InvokeGamesCacheUpdatedAsync()
+    {
+        var handlers = GamesCacheUpdated;
+        if (handlers == null) return;
+
+        foreach (Func<Task> handler in handlers.GetInvocationList().Cast<Func<Task>>())
+        {
+            try
+            {
+                await handler();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Error notifying cache subscriber: {ex.Message}");
+            }
+        }
+    }
+
     public async Task SaveAndSyncCacheAsync()
     {
         await _dataService.SaveGamesAsync(_masterGameList.Where(g => g != null).ToList());
@@ -319,20 +338,7 @@ public partial class LibraryViewModel : ObservableObject
             mainWin.RefreshGlobalGamesCache();
         }
 
-        if (GamesCacheUpdated != null)
-        {
-            foreach (Func<Task> handler in GamesCacheUpdated.GetInvocationList().Cast<Func<Task>>())
-            {
-                try
-                {
-                    await handler();
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine($"Error notifying cache subscriber: {ex.Message}");
-                }
-            }
-        }
+        await InvokeGamesCacheUpdatedAsync();
     }
 
     private double CalculateDirectorySizeGb(string path)

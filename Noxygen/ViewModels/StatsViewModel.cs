@@ -2,29 +2,17 @@
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Shapes;
-using Noxygen.Converters;
 using Noxygen.Models;
 using Noxygen.Services;
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.ComponentModel.DataAnnotations;
-using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
-using System.Reflection.PortableExecutable;
 using System.Threading.Tasks;
-using System.Xml.Linq;
 using Windows.UI;
-using Windows.UI.Text;
 using Windows.UI.ViewManagement;
-using static System.Net.Mime.MediaTypeNames;
 
 namespace Noxygen.ViewModels;
 
@@ -125,6 +113,22 @@ public partial class StatsViewModel : ObservableObject
     [ObservableProperty]
     private bool _showTodayButton;
 
+    // 5 transparency levels (100% transparent -> 75% -> 50% -> 25% -> 0% transparent / full accent)
+    [ObservableProperty]
+    private Brush _heatLevel1Brush = new SolidColorBrush(Colors.Transparent);
+
+    [ObservableProperty]
+    private Brush _heatLevel2Brush = new SolidColorBrush(Color.FromArgb(64, 76, 194, 255));
+
+    [ObservableProperty]
+    private Brush _heatLevel3Brush = new SolidColorBrush(Color.FromArgb(128, 76, 194, 255));
+
+    [ObservableProperty]
+    private Brush _heatLevel4Brush = new SolidColorBrush(Color.FromArgb(191, 76, 194, 255));
+
+    [ObservableProperty]
+    private Brush _heatLevel5Brush = new SolidColorBrush(Color.FromArgb(255, 76, 194, 255));
+
     public ObservableCollection<HeatmapDayCell> HeatmapDays { get; } = new();
     public ObservableCollection<string> HeatmapMonths { get; } = new();
     public ObservableCollection<DayGamePlayItem> SelectedDayGames { get; } = new();
@@ -146,6 +150,7 @@ public partial class StatsViewModel : ObservableObject
             });
         }
 
+        UpdateAccentScaleBrushes();
         _uiSettings.ColorValuesChanged += OnSystemColorValuesChanged;
     }
 
@@ -153,6 +158,7 @@ public partial class StatsViewModel : ObservableObject
     {
         _dispatcherQueue?.TryEnqueue(() =>
         {
+            UpdateAccentScaleBrushes();
             if (_allSessions.Count > 0 || HeatmapDays.Count > 0)
             {
                 BuildRollingLastYearHeatmap();
@@ -173,6 +179,7 @@ public partial class StatsViewModel : ObservableObject
         _allSessions = await _trackerService.LoadSessionsAsync() ?? new List<PlaytimeSession>();
         _allGames = await _dataService.LoadGamesAsync() ?? new List<Game>();
 
+        UpdateAccentScaleBrushes();
         RecalculateStats();
         BuildRollingLastYearHeatmap();
         SelectHeatmapDay(DateTime.Today, isFromHover: false);
@@ -181,11 +188,37 @@ public partial class StatsViewModel : ObservableObject
     public void RefreshHeatmapTheme(ElementTheme theme)
     {
         _currentTheme = theme;
+        UpdateAccentScaleBrushes();
         if (_allSessions.Count > 0 || HeatmapDays.Count > 0)
         {
             BuildRollingLastYearHeatmap();
             SelectHeatmapDay(_inspectedDate, isFromHover: false);
         }
+    }
+
+    private void UpdateAccentScaleBrushes()
+    {
+        bool isDark = _currentTheme == ElementTheme.Dark ||
+            (_currentTheme == ElementTheme.Default && Microsoft.UI.Xaml.Application.Current?.RequestedTheme == ApplicationTheme.Dark);
+
+        Color accent = GetCurrentAccentColor();
+
+        // Level 1: 100% transparent (0% accent opacity) over subtle empty base
+        HeatLevel1Brush = isDark
+            ? new SolidColorBrush(Color.FromArgb(255, 23, 28, 34))
+            : new SolidColorBrush(Color.FromArgb(255, 228, 232, 238));
+
+        // Level 2: 75% transparent (25% accent opacity)
+        HeatLevel2Brush = new SolidColorBrush(Color.FromArgb(64, accent.R, accent.G, accent.B));
+
+        // Level 3: 50% transparent (50% accent opacity)
+        HeatLevel3Brush = new SolidColorBrush(Color.FromArgb(128, accent.R, accent.G, accent.B));
+
+        // Level 4: 25% transparent (75% accent opacity)
+        HeatLevel4Brush = new SolidColorBrush(Color.FromArgb(191, accent.R, accent.G, accent.B));
+
+        // Level 5: 0% transparent (100% accent opacity)
+        HeatLevel5Brush = new SolidColorBrush(Color.FromArgb(255, accent.R, accent.G, accent.B));
     }
 
     public void SelectHeatmapDay(DateTime date, bool isFromHover = false)
@@ -278,6 +311,8 @@ public partial class StatsViewModel : ObservableObject
         HeatmapDays.Clear();
         HeatmapMonths.Clear();
 
+        UpdateAccentScaleBrushes();
+
         DateTime endDate = DateTime.Today;
         DateTime startDate = endDate.AddYears(-1);
 
@@ -314,13 +349,6 @@ public partial class StatsViewModel : ObservableObject
             }
         }
 
-        bool isDark = _currentTheme == ElementTheme.Dark ||
-            (_currentTheme == ElementTheme.Default && Microsoft.UI.Xaml.Application.Current?.RequestedTheme == ApplicationTheme.Dark);
-
-        Brush emptyBrush = isDark
-            ? new SolidColorBrush(Color.FromArgb(255, 23, 28, 34))
-            : new SolidColorBrush(Color.FromArgb(255, 228, 232, 238));
-
         Color accentColor = GetCurrentAccentColor();
 
         for (DateTime weekStart = gridStart; weekStart <= gridEnd; weekStart = weekStart.AddDays(7))
@@ -339,7 +367,7 @@ public partial class StatsViewModel : ObservableObject
 
                 Brush fillBrush = !inRange
                     ? new SolidColorBrush(Colors.Transparent)
-                    : (mins <= 0 ? emptyBrush : CreateTierBrush(mins, accentColor));
+                    : (mins <= 0 ? HeatLevel1Brush : CreateTierBrush(mins, accentColor));
 
                 HeatmapDays.Add(new HeatmapDayCell
                 {
@@ -372,13 +400,23 @@ public partial class StatsViewModel : ObservableObject
         }
     }
 
-    private static SolidColorBrush CreateTierBrush(double minutes, Color accentColor)
+    private Brush CreateTierBrush(double minutes, Color accentColor)
     {
+        if (minutes <= 0)
+        {
+            return HeatLevel1Brush;
+        }
+
+        // 5-level transparency breakdown:
+        // Level 2: 75% transparent (alpha = 64)
+        // Level 3: 50% transparent (alpha = 128)
+        // Level 4: 25% transparent (alpha = 191)
+        // Level 5: 0% transparent (alpha = 255)
         byte alpha = minutes switch
         {
-            < 30 => 42,
-            < 90 => 88,
-            < 180 => 160,
+            < 30 => 64,
+            < 90 => 128,
+            < 180 => 191,
             _ => 255
         };
 
@@ -534,7 +572,6 @@ public partial class StatsViewModel : ObservableObject
             }
         }
 
-        // Group by actual calendar date first so each active date of a weekday counts once
         var minutesByCalendarDate = sessions
             .Where(s => s != null && s.Duration.TotalMinutes >= 1)
             .GroupBy(s => s.StartTime.Date)

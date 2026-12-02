@@ -119,6 +119,34 @@
                        Margin="0,0,0,8"/>
 
             <StackPanel Spacing="4" Margin="0,0,0,24">
+                <!-- Export Game Library -->
+                <labs:SettingsCard 
+                    Header="Export Game Library"
+                    Description="Export your game library list to a JSON backup file (images are re-fetched via Steam metadata on import)">
+                    <labs:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE74E;" />
+                    </labs:SettingsCard.HeaderIcon>
+
+                    <Button 
+                        Content="Export Library" 
+                        Command="{x:Bind ViewModel.ExportLibraryCommand}"
+                        Width="180" />
+                </labs:SettingsCard>
+
+                <!-- Import Game Library -->
+                <labs:SettingsCard 
+                    Header="Import Game Library"
+                    Description="Import games from a JSON backup file and fetch metadata via Steam">
+                    <labs:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE898;" />
+                    </labs:SettingsCard.HeaderIcon>
+
+                    <Button 
+                        Content="Import Library" 
+                        Command="{x:Bind ViewModel.ImportLibraryCommand}"
+                        Width="180" />
+                </labs:SettingsCard>
+
                 <!-- Export Playtime Data -->
                 <labs:SettingsCard 
                     Header="Export Playtime Data"

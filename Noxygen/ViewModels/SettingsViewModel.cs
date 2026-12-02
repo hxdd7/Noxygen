@@ -3,9 +3,13 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Noxygen.Helpers;
+using Noxygen.Models;
 using Noxygen.Services;
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Windows.ApplicationModel;
 using Windows.Storage;
@@ -25,6 +29,8 @@ public partial class SettingsViewModel : ObservableObject
 
     private readonly LauncherDataService _launcherService = new();
     private readonly PlaytimeTrackerService _playtimeTrackerService = new();
+    private readonly GameDataService _gameDataService = new();
+    private readonly SteamMetadataService _steamMetadataService = new();
     private bool _isInitializing;
 
     [ObservableProperty]
@@ -47,7 +53,6 @@ public partial class SettingsViewModel : ObservableObject
         _isInitializing = true;
         var localSettings = ApplicationData.Current.LocalSettings;
 
-        // Load saved theme preference (0 = Default, 1 = Light, 2 = Dark)
         if (localSettings.Values.TryGetValue(SelectedThemeKey, out var savedTheme))
         {
             _selectedThemeIndex = (int)savedTheme;
@@ -57,17 +62,15 @@ public partial class SettingsViewModel : ObservableObject
             _selectedThemeIndex = 0;
         }
 
-        // Load saved Jump List mode preference (0 = Pinned Games, 1 = Recent Games)
         if (localSettings.Values.TryGetValue(JumpListModeKey, out var savedJumpListMode))
         {
             _jumpListModeIndex = (int)savedJumpListMode;
         }
         else
         {
-            _jumpListModeIndex = 0; // Default to Pinned Games
+            _jumpListModeIndex = 0;
         }
 
-        // Load saved Minimize on Game Launch preference
         if (localSettings.Values.TryGetValue(MinimizeOnGameLaunchKey, out var savedMinimizeOnLaunch) &&
             savedMinimizeOnLaunch is bool minimizeBool)
         {
@@ -78,7 +81,6 @@ public partial class SettingsViewModel : ObservableObject
             _minimizeOnGameLaunch = true;
         }
 
-        // Load saved Minimize to Tray on Close preference
         if (localSettings.Values.TryGetValue(MinimizeToTrayOnCloseKey, out var savedMinimizeOnClose) &&
             savedMinimizeOnClose is bool minimizeCloseBool)
         {
@@ -89,7 +91,6 @@ public partial class SettingsViewModel : ObservableObject
             _minimizeToTrayOnClose = false;
         }
 
-        // Load saved Startup on Login preference (0 = No, 1 = Yes, 2 = Minimized)
         if (localSettings.Values.TryGetValue(StartupModeKey, out var savedStartupMode) &&
             savedStartupMode is int startupModeVal &&
             startupModeVal is >= 0 and <= 2)
@@ -106,7 +107,6 @@ public partial class SettingsViewModel : ObservableObject
 
     partial void OnSelectedThemeIndexChanged(int value)
     {
-        // Save choice to local settings
         ApplicationData.Current.LocalSettings.Values[SelectedThemeKey] = value;
 
         if (App.MainWindow is MainWindow mainWindow && mainWindow.Content is FrameworkElement rootElement)
@@ -119,18 +119,14 @@ public partial class SettingsViewModel : ObservableObject
             };
 
             rootElement.RequestedTheme = newTheme;
-
-            // Update the native caption buttons to match the new theme
             mainWindow.UpdateTitleBarTheme(rootElement.ActualTheme);
         }
     }
 
     partial void OnJumpListModeIndexChanged(int value)
     {
-        // Save preference to local settings
         ApplicationData.Current.LocalSettings.Values[JumpListModeKey] = value;
 
-        // Instantly update the taskbar Jump List when the setting changes
         if (App.MainWindow is MainWindow mainWindow)
         {
             mainWindow.UpdateTaskbarJumpList();
@@ -163,11 +159,11 @@ public partial class SettingsViewModel : ObservableObject
             var task = await StartupTask.GetAsync(StartupTaskId);
             if (task == null) return;
 
-            if (mode == 0) // No
+            if (mode == 0)
             {
                 task.Disable();
             }
-            else // 1 = Yes, 2 = Minimized
+            else
             {
                 if (task.State == StartupTaskState.DisabledByUser)
                 {
@@ -339,6 +335,272 @@ public partial class SettingsViewModel : ObservableObject
             await ShowMessageDialogAsync(
                 "Import Failed",
                 $"Could not import playtime data:\n{ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private async Task ExportLibraryAsync()
+    {
+        try
+        {
+            if (App.MainWindow is not Window mainWindow)
+            {
+                return;
+            }
+
+            var picker = new FileSavePicker
+            {
+                SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+                SuggestedFileName = $"noxygen-library-{DateTime.Today:yyyy-MM-dd}"
+            };
+            picker.FileTypeChoices.Add("JSON Backup", new List<string> { ".json" });
+
+            IntPtr hwnd = WindowNative.GetWindowHandle(mainWindow);
+            InitializeWithWindow.Initialize(picker, hwnd);
+
+            StorageFile? file = await picker.PickSaveFileAsync();
+            if (file == null) return;
+
+            var games = await _gameDataService.LoadGamesAsync() ?? new List<Game>();
+
+            // Strip local cached image paths so metadata images are fetched fresh via Steam metadata on import
+            var exportableGames = games
+                .Where(g => g != null && !string.IsNullOrWhiteSpace(g.Title))
+                .Select(g => new Game
+                {
+                    Title = g.Title,
+                    InstallPath = g.InstallPath,
+                    ExecutablePath = g.ExecutablePath,
+                    SteamId = g.SteamId,
+                    InstalledSizeGb = g.InstalledSizeGb,
+                    Launcher = g.Launcher,
+                    Company = g.Company,
+                    Description = g.Description,
+                    IsPinned = g.IsPinned,
+                    RunAsAdmin = g.RunAsAdmin,
+                    CoverArtUrl = string.Empty,
+                    BackgroundUrl = string.Empty,
+                    IconUrl = string.Empty
+                })
+                .ToList();
+
+            string json = JsonSerializer.Serialize(exportableGames, new JsonSerializerOptions { WriteIndented = true });
+            await FileIO.WriteTextAsync(file, json);
+
+            await ShowMessageDialogAsync(
+                "Library Export Complete",
+                $"Exported {exportableGames.Count} game(s) to:\n{file.Name}");
+        }
+        catch (Exception ex)
+        {
+            await ShowMessageDialogAsync(
+                "Export Failed",
+                $"Could not export game library:\n{ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private async Task ImportLibraryAsync()
+    {
+        try
+        {
+            if (App.MainWindow is not Window mainWindow)
+            {
+                return;
+            }
+
+            var picker = new FileOpenPicker
+            {
+                SuggestedStartLocation = PickerLocationId.DocumentsLibrary
+            };
+            picker.FileTypeFilter.Add(".json");
+
+            IntPtr hwnd = WindowNative.GetWindowHandle(mainWindow);
+            InitializeWithWindow.Initialize(picker, hwnd);
+
+            StorageFile? file = await picker.PickSingleFileAsync();
+            if (file == null) return;
+
+            string json = await FileIO.ReadTextAsync(file);
+            var importedGames = JsonSerializer.Deserialize<List<Game>>(json) ?? new List<Game>();
+            var validImported = importedGames
+                .Where(g => g != null && !string.IsNullOrWhiteSpace(g.Title))
+                .ToList();
+
+            if (validImported.Count == 0)
+            {
+                await ShowMessageDialogAsync(
+                    "Nothing to Import",
+                    $"No valid game entries were found in {file.Name}.");
+                return;
+            }
+
+            var existingGames = await _gameDataService.LoadGamesAsync() ?? new List<Game>();
+            var gamesToRemove = new List<Game>();
+            var newlyAddedOrUpdated = new List<Game>();
+
+            foreach (var imported in validImported)
+            {
+                // Do not re-use exported image paths; fetch fresh metadata via Steam metadata service
+                imported.CoverArtUrl = string.Empty;
+                imported.BackgroundUrl = string.Empty;
+                imported.IconUrl = string.Empty;
+
+                if (!string.IsNullOrWhiteSpace(imported.ExecutablePath) &&
+                    !File.Exists(imported.ExecutablePath))
+                {
+                    if (App.MainWindow?.Content is FrameworkElement root && root.XamlRoot != null)
+                    {
+                        var dialog = new ContentDialog
+                        {
+                            Title = "Game Executable Not Found",
+                            Content = $"The executable for \"{imported.Title}\" could not be found:\n\n{imported.ExecutablePath}\n\nWould you like to locate the .exe file or remove this game from Noxygen?",
+                            PrimaryButtonText = "Locate .exe",
+                            SecondaryButtonText = "Remove",
+                            CloseButtonText = "Skip",
+                            DefaultButton = ContentDialogButton.Primary,
+                            XamlRoot = root.XamlRoot
+                        };
+
+                        var decision = await dialog.ShowAsync();
+
+                        if (decision == ContentDialogResult.Primary)
+                        {
+                            string? newExePath = await PickExecutablePathAsync(mainWindow);
+                            if (!string.IsNullOrWhiteSpace(newExePath) && File.Exists(newExePath))
+                            {
+                                imported.ExecutablePath = newExePath;
+
+                                string? exeDir = Path.GetDirectoryName(newExePath);
+                                if (!string.IsNullOrWhiteSpace(exeDir) && Directory.Exists(exeDir))
+                                {
+                                    imported.InstallPath = exeDir;
+                                    imported.InstalledSizeGb = await Task.Run(() => CalculateDirectorySizeGb(exeDir));
+                                }
+                            }
+                        }
+                        else if (decision == ContentDialogResult.Secondary)
+                        {
+                            gamesToRemove.Add(imported);
+                            continue;
+                        }
+                    }
+                }
+
+                try
+                {
+                    await _steamMetadataService.FetchMetadataForGameAsync(imported);
+                }
+                catch (Exception metaEx)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[Import SteamMetadata] Failed for '{imported.Title}': {metaEx.Message}");
+                }
+
+                newlyAddedOrUpdated.Add(imported);
+            }
+
+            var mergedGames = existingGames
+                .Where(g => g != null && !string.IsNullOrWhiteSpace(g.Title))
+                .ToList();
+
+            foreach (var removed in gamesToRemove)
+            {
+                mergedGames.RemoveAll(g =>
+                    string.Equals(g.Title, removed.Title, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(g.Launcher, removed.Launcher, StringComparison.OrdinalIgnoreCase));
+            }
+
+            int addedCount = 0;
+            foreach (var item in newlyAddedOrUpdated)
+            {
+                var existing = mergedGames.FirstOrDefault(g =>
+                    string.Equals(g.Title, item.Title, StringComparison.OrdinalIgnoreCase));
+
+                if (existing != null)
+                {
+                    existing.InstallPath = !string.IsNullOrWhiteSpace(item.InstallPath) ? item.InstallPath : existing.InstallPath;
+                    existing.ExecutablePath = !string.IsNullOrWhiteSpace(item.ExecutablePath) ? item.ExecutablePath : existing.ExecutablePath;
+                    existing.SteamId = !string.IsNullOrWhiteSpace(item.SteamId) ? item.SteamId : existing.SteamId;
+                    if (item.InstalledSizeGb > 0) existing.InstalledSizeGb = item.InstalledSizeGb;
+                    if (!string.IsNullOrWhiteSpace(item.Launcher)) existing.Launcher = item.Launcher;
+                    if (!string.IsNullOrWhiteSpace(item.Company)) existing.Company = item.Company;
+                    if (!string.IsNullOrWhiteSpace(item.Description)) existing.Description = item.Description;
+                    if (!string.IsNullOrWhiteSpace(item.CoverArtUrl)) existing.CoverArtUrl = item.CoverArtUrl;
+                    if (!string.IsNullOrWhiteSpace(item.BackgroundUrl)) existing.BackgroundUrl = item.BackgroundUrl;
+                    if (!string.IsNullOrWhiteSpace(item.IconUrl)) existing.IconUrl = item.IconUrl;
+                }
+                else
+                {
+                    mergedGames.Add(item);
+                    addedCount++;
+                }
+            }
+
+            await _gameDataService.SaveGamesAsync(mergedGames, allowMassDrop: true);
+
+            if (App.MainWindow is MainWindow mw)
+            {
+                mw.RefreshGlobalGamesCache();
+                mw.UpdateTaskbarJumpList();
+            }
+
+            await LibraryViewModel.InvokeGamesCacheUpdatedAsync();
+
+            await ShowMessageDialogAsync(
+                "Library Import Complete",
+                $"Imported {newlyAddedOrUpdated.Count} game(s) ({addedCount} new) from {file.Name}.\nTotal games in library: {mergedGames.Count}.");
+        }
+        catch (Exception ex)
+        {
+            await ShowMessageDialogAsync(
+                "Import Failed",
+                $"Could not import game library:\n{ex.Message}");
+        }
+    }
+
+    private static async Task<string?> PickExecutablePathAsync(Window mainWindow)
+    {
+        var picker = new FileOpenPicker
+        {
+            SuggestedStartLocation = PickerLocationId.ComputerFolder
+        };
+        picker.FileTypeFilter.Add(".exe");
+
+        IntPtr hwnd = WindowNative.GetWindowHandle(mainWindow);
+        InitializeWithWindow.Initialize(picker, hwnd);
+
+        StorageFile? file = await picker.PickSingleFileAsync();
+        return file?.Path;
+    }
+
+    private static double CalculateDirectorySizeGb(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return 0.0;
+
+        try
+        {
+            var dirInfo = new DirectoryInfo(path);
+            long totalBytes = 0;
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                AttributesToSkip = System.IO.FileAttributes.ReparsePoint | System.IO.FileAttributes.System
+            };
+
+            foreach (var file in dirInfo.EnumerateFiles("*", options))
+            {
+                if (file != null)
+                {
+                    totalBytes += file.Length;
+                }
+            }
+
+            return Math.Round(totalBytes / (1024.0 * 1024.0 * 1024.0), 2);
+        }
+        catch
+        {
+            return 0.0;
         }
     }
 

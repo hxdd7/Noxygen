@@ -12,6 +12,15 @@ namespace Noxygen.Helpers;
 
 public class GameScanner
 {
+    private static readonly Dictionary<string, (string Title, string ExeName)> KnownRiotProducts =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["valorant"] = ("VALORANT", "VALORANT-Win64-Shipping.exe"),
+            ["league_of_legends"] = ("League of Legends", "League of Legends.exe"),
+            ["bacon"] = ("Legends of Runeterra", "LoR.exe"),
+            ["lion"] = ("2XKO", "Lion-Win64-Shipping.exe")
+        };
+
     public List<Game> ScanAll()
     {
         var games = new List<Game>();
@@ -21,10 +30,12 @@ public class GameScanner
         try { games.AddRange(ScanSteamGames()); } catch (Exception ex) { Debug.WriteLine($"Steam Scan Failure: {ex.Message}"); }
         try { games.AddRange(ScanEpicGames()); } catch (Exception ex) { Debug.WriteLine($"Epic Scan Failure: {ex.Message}"); }
         try { games.AddRange(ScanGogGames()); } catch (Exception ex) { Debug.WriteLine($"GOG Scan Failure: {ex.Message}"); }
+        try { games.AddRange(ScanRiotGames()); } catch (Exception ex) { Debug.WriteLine($"Riot Scan Failure: {ex.Message}"); }
+        try { games.AddRange(ScanRockstarGames()); } catch (Exception ex) { Debug.WriteLine($"Rockstar Scan Failure: {ex.Message}"); }
 
-        // Deduplicate by title across all launchers to keep the list clean
         var uniqueGames = games
-            .GroupBy(g => g.Title, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g != null && !string.IsNullOrWhiteSpace(g.Title))
+            .GroupBy(g => g.Title.Trim(), StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
             .ToList();
 
@@ -79,11 +90,9 @@ public class GameScanner
                     var nameMatch = Regex.Match(content, @"""name""\s+""([^""]+)""");
                     var dirMatch = Regex.Match(content, @"""installdir""\s+""([^""]+)""");
 
-                    // Extract numeric AppId from manifest content
                     var appIdMatch = Regex.Match(content, @"""appid""\s+""?(\d+)""?");
                     string appId = appIdMatch.Success ? appIdMatch.Groups[1].Value.Trim() : string.Empty;
 
-                    // Fallback to filename extraction (e.g. appmanifest_945360.acf) if missing
                     if (string.IsNullOrEmpty(appId) || !long.TryParse(appId, out _))
                     {
                         var fileMatch = Regex.Match(Path.GetFileName(manifestFile), @"appmanifest_(\d+)\.acf");
@@ -94,7 +103,6 @@ public class GameScanner
                     {
                         string title = nameMatch.Groups[1].Value;
 
-                        // Filter non-game software
                         if (title.StartsWith("Steamworks") ||
                             title.StartsWith("Proton") ||
                             title.EndsWith("Server") ||
@@ -112,7 +120,6 @@ public class GameScanner
 
                         string exePath = FindPrimaryExecutable(fullPath, title);
 
-                        // Direct fallback CDN cover
                         string coverUrl = !string.IsNullOrEmpty(appId)
                             ? $"https://cdn.cloudflare.steamstatic.com/steam/apps/{appId}/library_600x900.jpg"
                             : string.Empty;
@@ -228,6 +235,226 @@ public class GameScanner
             catch (Exception ex)
             {
                 Debug.WriteLine($"[GOG REGISTRY ERROR]: {ex.Message}");
+            }
+        }
+
+        return games;
+    }
+    #endregion
+
+    #region Riot Games Detection
+    private List<Game> ScanRiotGames()
+    {
+        var games = new List<Game>();
+        string metadataRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            "Riot Games",
+            "Metadata");
+
+        if (Directory.Exists(metadataRoot))
+        {
+            foreach (var productDir in Directory.GetDirectories(metadataRoot))
+            {
+                try
+                {
+                    string folderName = Path.GetFileName(productDir);
+                    if (string.Equals(folderName, "Riot Client", StringComparison.OrdinalIgnoreCase) ||
+                        folderName.EndsWith(".pbe", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    string productKey = folderName.EndsWith(".live", StringComparison.OrdinalIgnoreCase)
+                        ? folderName[..^5]
+                        : folderName;
+
+                    string yamlPath = Path.Combine(productDir, $"{folderName}.product_settings.yaml");
+                    if (!File.Exists(yamlPath))
+                        continue;
+
+                    string? installPath = ExtractYamlInstallPath(File.ReadAllText(yamlPath));
+                    if (string.IsNullOrWhiteSpace(installPath) || !Directory.Exists(installPath))
+                        continue;
+
+                    double sizeGb = CalculateDirectorySizeGb(installPath);
+                    if (sizeGb <= 0.0)
+                        continue;
+
+                    string title;
+                    string? preferredExe = null;
+                    if (KnownRiotProducts.TryGetValue(productKey, out var known))
+                    {
+                        title = known.Title;
+                        preferredExe = known.ExeName;
+                    }
+                    else
+                    {
+                        title = productKey.Replace('_', ' ').Trim();
+                    }
+
+                    string exePath = string.Empty;
+                    if (!string.IsNullOrWhiteSpace(preferredExe))
+                    {
+                        string directExe = Path.Combine(installPath, preferredExe);
+                        if (File.Exists(directExe))
+                        {
+                            exePath = directExe;
+                        }
+                    }
+
+                    if (string.IsNullOrEmpty(exePath))
+                    {
+                        exePath = FindPrimaryExecutable(installPath, title);
+                    }
+
+                    if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
+                        continue;
+
+                    string exeName = Path.GetFileName(exePath);
+                    if (exeName.StartsWith("RiotClient", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    if (games.Exists(g => g.Title.Equals(title, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+
+                    games.Add(new Game
+                    {
+                        Title = title,
+                        AppId = productKey,
+                        InstallPath = installPath,
+                        ExecutablePath = exePath,
+                        InstalledSizeGb = sizeGb,
+                        Launcher = "Riot Client"
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[RIOT METADATA ERROR]: {ex.Message}");
+                }
+            }
+        }
+
+        return games;
+    }
+
+    private static string? ExtractYamlInstallPath(string yamlContent)
+    {
+        var match = Regex.Match(
+            yamlContent,
+            @"^\s*product_install_full_path\s*:\s*""?([^""\r\n]+)""?\s*$",
+            RegexOptions.Multiline | RegexOptions.IgnoreCase);
+
+        if (!match.Success)
+            return null;
+
+        string raw = match.Groups[1].Value.Trim().Replace('/', '\\');
+        return string.IsNullOrWhiteSpace(raw) ? null : raw;
+    }
+    #endregion
+
+    #region Rockstar Games Detection
+    private List<Game> ScanRockstarGames()
+    {
+        var games = new List<Game>();
+
+        var registryRoots = new[]
+        {
+            Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\Rockstar Games"),
+            Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Rockstar Games")
+        };
+
+        foreach (var rootKey in registryRoots)
+        {
+            if (rootKey == null) continue;
+
+            using (rootKey)
+            {
+                foreach (var subKeyName in rootKey.GetSubKeyNames())
+                {
+                    try
+                    {
+                        if (subKeyName.Contains("Launcher", StringComparison.OrdinalIgnoreCase) ||
+                            subKeyName.Contains("Social Club", StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        using var gameKey = rootKey.OpenSubKey(subKeyName);
+                        if (gameKey == null) continue;
+
+                        string? installPath = (gameKey.GetValue("InstallFolder") as string)
+                                          ?? (gameKey.GetValue("InstallDir") as string)
+                                          ?? (gameKey.GetValue("installLocation") as string);
+
+                        if (string.IsNullOrWhiteSpace(installPath) || !Directory.Exists(installPath))
+                            continue;
+
+                        string title = subKeyName.Trim();
+                        string exePath = FindPrimaryExecutable(installPath, title);
+
+                        if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
+                            continue;
+
+                        double sizeGb = CalculateDirectorySizeGb(installPath);
+                        if (sizeGb <= 0.0)
+                            continue;
+
+                        if (games.Exists(g => g.Title.Equals(title, StringComparison.OrdinalIgnoreCase)))
+                            continue;
+
+                        games.Add(new Game
+                        {
+                            Title = title,
+                            InstallPath = installPath,
+                            ExecutablePath = exePath,
+                            InstalledSizeGb = sizeGb,
+                            Launcher = "Rockstar"
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"[ROCKSTAR REGISTRY ERROR]: {ex.Message}");
+                    }
+                }
+            }
+        }
+
+        string rockstarProgramFiles = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            "Rockstar Games");
+
+        if (Directory.Exists(rockstarProgramFiles))
+        {
+            foreach (var dir in Directory.GetDirectories(rockstarProgramFiles))
+            {
+                try
+                {
+                    string folderName = Path.GetFileName(dir);
+                    if (string.Equals(folderName, "Launcher", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(folderName, "Social Club", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    string title = folderName.Trim();
+                    if (games.Exists(g => g.Title.Equals(title, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+
+                    string exePath = FindPrimaryExecutable(dir, title);
+                    if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
+                        continue;
+
+                    double sizeGb = CalculateDirectorySizeGb(dir);
+                    if (sizeGb <= 0.0)
+                        continue;
+
+                    games.Add(new Game
+                    {
+                        Title = title,
+                        InstallPath = dir,
+                        ExecutablePath = exePath,
+                        InstalledSizeGb = sizeGb,
+                        Launcher = "Rockstar"
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[ROCKSTAR FOLDER SCAN ERROR]: {ex.Message}");
+                }
             }
         }
 
