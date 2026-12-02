@@ -11,6 +11,7 @@ using System.IO;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace Noxygen.Views;
@@ -220,16 +221,18 @@ public sealed partial class LibraryPage : Page
 
             Process? launchedProcess = null;
             bool isRiotLaunch = IsRiotGame(game);
-            string? targetExeName = ResolveTrackedProcessName(game, isRiotLaunch);
+            string? epicAppId = IsEpicGame(game) ? ResolveEpicAppId(game) : null;
+            bool isLauncherHandoff = isRiotLaunch || !string.IsNullOrEmpty(epicAppId);
+            string? targetExeName = ResolveTrackedProcessName(game, isLauncherHandoff);
 
             if (string.Equals(game.Launcher, "Steam", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(game.AppId))
             {
                 var uri = new Uri($"steam://run/{game.AppId}");
                 await Windows.System.Launcher.LaunchUriAsync(uri);
             }
-            else if (string.Equals(game.Launcher, "Epic", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(game.AppId))
+            else if (!string.IsNullOrEmpty(epicAppId))
             {
-                var uri = new Uri($"com.epicgames.launcher://apps/{game.AppId}?action=launch");
+                var uri = new Uri($"com.epicgames.launcher://apps/{epicAppId}?action=launch");
                 await Windows.System.Launcher.LaunchUriAsync(uri);
             }
             else if (isRiotLaunch)
@@ -269,7 +272,7 @@ public sealed partial class LibraryPage : Page
                 Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId)?.Hide();
             }
 
-            if (launchedProcess != null && !isRiotLaunch)
+            if (launchedProcess != null && !isLauncherHandoff)
             {
                 launchedProcess.EnableRaisingEvents = true;
                 launchedProcess.Exited += async (s, args) =>
@@ -283,7 +286,7 @@ public sealed partial class LibraryPage : Page
             {
                 _ = Task.Run(async () =>
                 {
-                    await Task.Delay(isRiotLaunch ? 8000 : 4000);
+                    await Task.Delay(isLauncherHandoff ? 8000 : 4000);
 
                     Process? gameProc = null;
                     while (true)
@@ -309,7 +312,7 @@ public sealed partial class LibraryPage : Page
                     RestoreWindow();
                 });
             }
-            else if (isRiotLaunch)
+            else if (isLauncherHandoff)
             {
                 _ = Task.Run(async () =>
                 {
@@ -328,9 +331,65 @@ public sealed partial class LibraryPage : Page
         }
     }
 
-    private static string? ResolveTrackedProcessName(Game game, bool isRiotLaunch)
+    private static bool IsEpicGame(Game game) =>
+        !string.IsNullOrWhiteSpace(game.Launcher) &&
+        game.Launcher.StartsWith("Epic", StringComparison.OrdinalIgnoreCase);
+
+    private static string? ResolveEpicAppId(Game game)
     {
-        if (isRiotLaunch)
+        if (!string.IsNullOrWhiteSpace(game.AppId))
+        {
+            return game.AppId.Trim();
+        }
+
+        string epicManifestDir = @"C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests";
+        if (!Directory.Exists(epicManifestDir))
+        {
+            return null;
+        }
+
+        foreach (var manifestFile in Directory.GetFiles(epicManifestDir, "*.item"))
+        {
+            try
+            {
+                var json = File.ReadAllText(manifestFile);
+                using var doc = JsonDocument.Parse(json);
+                var root = doc.RootElement;
+
+                string appName = root.TryGetProperty("AppName", out var appProp) ? appProp.GetString() ?? "" : "";
+                if (string.IsNullOrWhiteSpace(appName)) continue;
+
+                string installLocation = root.TryGetProperty("InstallLocation", out var locProp) ? locProp.GetString() ?? "" : "";
+                string displayName = root.TryGetProperty("DisplayName", out var nameProp) ? nameProp.GetString() ?? "" : "";
+
+                bool matchesPath = !string.IsNullOrWhiteSpace(game.InstallPath) &&
+                                   !string.IsNullOrWhiteSpace(installLocation) &&
+                                   string.Equals(Path.GetFullPath(game.InstallPath).TrimEnd('\\'),
+                                                 Path.GetFullPath(installLocation).TrimEnd('\\'),
+                                                 StringComparison.OrdinalIgnoreCase);
+
+                bool matchesTitle = !string.IsNullOrWhiteSpace(game.Title) &&
+                                    !string.IsNullOrWhiteSpace(displayName) &&
+                                    string.Equals(game.Title.Trim(), displayName.Trim(), StringComparison.OrdinalIgnoreCase);
+
+                if (matchesPath || matchesTitle)
+                {
+                    game.AppId = appName;
+                    return appName;
+                }
+            }
+            catch
+            {
+                // Ignore malformed manifest files
+            }
+        }
+
+        return null;
+    }
+
+    private static string? ResolveTrackedProcessName(Game game, bool isLauncherHandoff)
+    {
+        if (isLauncherHandoff)
         {
             string combined = $"{game.Title} {game.ExecutablePath} {game.AppId}";
             if (combined.Contains("valorant", StringComparison.OrdinalIgnoreCase))
