@@ -480,7 +480,7 @@ public partial class MainWindow : Window
         UpdateTaskbarJumpList();
     }
 
-    public void SyncLauncherSidebarItems()
+    public async void SyncLauncherSidebarItems()
     {
         if (LaunchersHeader == null) return;
 
@@ -498,38 +498,59 @@ public partial class MainWindow : Window
         LaunchersHeader.Visibility = savedLaunchers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         int insertIndex = NavView.MenuItems.IndexOf(LaunchersHeader) + 1;
+        bool updatedAnyCachedIcon = false;
 
         foreach (var launcher in savedLaunchers)
         {
             IconElement iconElement;
-
-            // 1. Fallback or map icon path dynamically by name if cache is stale/empty
             string iconPath = launcher.IconPath;
-            if (string.IsNullOrWhiteSpace(iconPath))
+
+            // Extract and cache icon from .exe if missing, stale, or still pointing at legacy bundled assets
+            bool isLegacyBundledAsset = !string.IsNullOrWhiteSpace(iconPath) &&
+                                        iconPath.StartsWith("ms-appx:///Assets/Launchers/", StringComparison.OrdinalIgnoreCase);
+
+            if ((string.IsNullOrWhiteSpace(iconPath) || isLegacyBundledAsset || !File.Exists(iconPath)) &&
+                !string.IsNullOrWhiteSpace(launcher.ExecutablePath) &&
+                File.Exists(launcher.ExecutablePath))
             {
-                iconPath = launcher.Name switch
+                string extractedPath = LauncherIconExtractor.ExtractAndCacheIcon(launcher.ExecutablePath, launcher.Name);
+                if (!string.IsNullOrWhiteSpace(extractedPath))
                 {
-                    "Steam" => "ms-appx:///Assets/Launchers/Steam.png",
-                    "Epic Games" => "ms-appx:///Assets/Launchers/EpicGames.png",
-                    "GOG Galaxy" => "ms-appx:///Assets/Launchers/Gog.png",
-                    "Riot Client" => "ms-appx:///Assets/Launchers/RiotGames.png",
-                    "EA App" => "ms-appx:///Assets/Launchers/EA.png",
-                    "Ubisoft Connect" => "ms-appx:///Assets/Launchers/Ubisoft.png",
-                    _ => string.Empty
-                };
+                    iconPath = extractedPath;
+                    launcher.IconPath = extractedPath;
+                    updatedAnyCachedIcon = true;
+                }
             }
 
-            // 2. Load the image icon
+            // Load the cached image icon
             if (!string.IsNullOrWhiteSpace(iconPath))
             {
                 try
                 {
-                    iconElement = new ImageIcon
+                    Uri? iconUri = null;
+                    if (iconPath.StartsWith("ms-appx://", StringComparison.OrdinalIgnoreCase) ||
+                        iconPath.StartsWith("ms-appdata://", StringComparison.OrdinalIgnoreCase))
                     {
-                        Source = new BitmapImage(new Uri(iconPath)),
-                        Width = 20,
-                        Height = 20
-                    };
+                        iconUri = new Uri(iconPath);
+                    }
+                    else if (File.Exists(iconPath))
+                    {
+                        iconUri = new Uri(Path.GetFullPath(iconPath));
+                    }
+
+                    if (iconUri != null)
+                    {
+                        iconElement = new ImageIcon
+                        {
+                            Source = new BitmapImage(iconUri),
+                            Width = 20,
+                            Height = 20
+                        };
+                    }
+                    else
+                    {
+                        iconElement = new FontIcon { Glyph = "\uE7FC", FontSize = 16 };
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -557,6 +578,11 @@ public partial class MainWindow : Window
             {
                 NavView.MenuItems.Add(navItem);
             }
+        }
+
+        if (updatedAnyCachedIcon)
+        {
+            await _launcherService.SaveLaunchersAsync(savedLaunchers);
         }
     }
 

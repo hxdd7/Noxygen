@@ -14,6 +14,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Windows.UI;
 
@@ -124,11 +125,13 @@ public sealed partial class GameDetailsPage : Page
 
             // 2. Initialize Playtime Tracker
             var playtimeTracker = new PlaytimeTrackerService();
-            var sessionStartTime = DateTime.Now;
 
             Process? launchedProcess = null;
             bool isRiotLaunch = IsRiotGame(game);
-            string? targetExeName = ResolveTrackedProcessName(game, isRiotLaunch);
+            bool isRockstarLaunch = IsRockstarGame(game);
+            string? epicAppId = IsEpicGame(game) ? ResolveEpicAppId(game) : null;
+            bool isLauncherHandoff = isRiotLaunch || isRockstarLaunch || !string.IsNullOrEmpty(epicAppId);
+            string? targetExeName = ResolveTrackedProcessName(game, isRiotLaunch, isRockstarLaunch, isLauncherHandoff);
 
             // 3. Handle Steam Protocol Launch
             if (string.Equals(game.Launcher, "Steam", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(game.AppId))
@@ -137,9 +140,9 @@ public sealed partial class GameDetailsPage : Page
                 await Windows.System.Launcher.LaunchUriAsync(uri);
             }
             // 4. Handle Epic Games Protocol Launch
-            else if (string.Equals(game.Launcher, "Epic", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(game.AppId))
+            else if (!string.IsNullOrEmpty(epicAppId))
             {
-                var uri = new Uri($"com.epicgames.launcher://apps/{game.AppId}?action=launch");
+                var uri = new Uri($"com.epicgames.launcher://apps/{epicAppId}?action=launch");
                 await Windows.System.Launcher.LaunchUriAsync(uri);
             }
             // 4b. Handle Riot Client Launch (RiotClientServices exits immediately after handing off)
@@ -167,7 +170,7 @@ public sealed partial class GameDetailsPage : Page
                 {
                     FileName = game.ExecutablePath,
                     WorkingDirectory = Path.GetDirectoryName(game.ExecutablePath) ?? string.Empty,
-                    UseShellExecute = game.RunAsAdmin,
+                    UseShellExecute = game.RunAsAdmin || isRockstarLaunch,
                     Verb = game.RunAsAdmin ? "runas" : string.Empty
                 };
 
@@ -182,9 +185,10 @@ public sealed partial class GameDetailsPage : Page
                 Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId)?.Hide();
             }
 
-            // 7. Track actual game process rather than bootstrapper/launcher exit
-            if (launchedProcess != null && !isRiotLaunch)
+            // 7. Track actual game process rather than launcher/handoff exit
+            if (launchedProcess != null && !isLauncherHandoff)
             {
+                var sessionStartTime = DateTime.Now;
                 launchedProcess.EnableRaisingEvents = true;
                 launchedProcess.Exited += async (s, args) =>
                 {
@@ -197,8 +201,8 @@ public sealed partial class GameDetailsPage : Page
             {
                 _ = Task.Run(async () =>
                 {
-                    // Wait for Riot Client / launcher handoff and user to press Play
-                    await Task.Delay(isRiotLaunch ? 8000 : 4000);
+                    // Wait for launcher handoff and user to press Play
+                    await Task.Delay(isLauncherHandoff ? 8000 : 4000);
 
                     Process? gameProc = null;
                     while (true)
@@ -225,7 +229,7 @@ public sealed partial class GameDetailsPage : Page
                     RestoreWindow();
                 });
             }
-            else if (isRiotLaunch)
+            else if (isLauncherHandoff)
             {
                 // Fallback if process name couldn't be determined: restore after a short grace period
                 _ = Task.Run(async () =>
@@ -245,7 +249,81 @@ public sealed partial class GameDetailsPage : Page
         }
     }
 
-    private static string? ResolveTrackedProcessName(Game game, bool isRiotLaunch)
+    private static bool IsEpicGame(Game game) =>
+        !string.IsNullOrWhiteSpace(game.Launcher) &&
+        game.Launcher.StartsWith("Epic", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsRockstarGame(Game game)
+    {
+        if (!string.IsNullOrWhiteSpace(game.Launcher) &&
+            game.Launcher.StartsWith("Rockstar", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        string exeName = !string.IsNullOrWhiteSpace(game.ExecutablePath)
+            ? Path.GetFileNameWithoutExtension(game.ExecutablePath)
+            : string.Empty;
+
+        return exeName.StartsWith("PlayGTA", StringComparison.OrdinalIgnoreCase) ||
+               exeName.StartsWith("GTAVLauncher", StringComparison.OrdinalIgnoreCase) ||
+               (!string.IsNullOrWhiteSpace(game.ExecutablePath) &&
+                game.ExecutablePath.Contains("Rockstar Games", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string? ResolveEpicAppId(Game game)
+    {
+        if (!string.IsNullOrWhiteSpace(game.AppId))
+        {
+            return game.AppId.Trim();
+        }
+
+        string epicManifestDir = @"C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests";
+        if (!Directory.Exists(epicManifestDir))
+        {
+            return null;
+        }
+
+        foreach (var manifestFile in Directory.GetFiles(epicManifestDir, "*.item"))
+        {
+            try
+            {
+                var json = File.ReadAllText(manifestFile);
+                using var doc = JsonDocument.Parse(json);
+                var root = doc.RootElement;
+
+                string appName = root.TryGetProperty("AppName", out var appProp) ? appProp.GetString() ?? "" : "";
+                if (string.IsNullOrWhiteSpace(appName)) continue;
+
+                string installLocation = root.TryGetProperty("InstallLocation", out var locProp) ? locProp.GetString() ?? "" : "";
+                string displayName = root.TryGetProperty("DisplayName", out var nameProp) ? nameProp.GetString() ?? "" : "";
+
+                bool matchesPath = !string.IsNullOrWhiteSpace(game.InstallPath) &&
+                                   !string.IsNullOrWhiteSpace(installLocation) &&
+                                   string.Equals(Path.GetFullPath(game.InstallPath).TrimEnd('\\'),
+                                                 Path.GetFullPath(installLocation).TrimEnd('\\'),
+                                                 StringComparison.OrdinalIgnoreCase);
+
+                bool matchesTitle = !string.IsNullOrWhiteSpace(game.Title) &&
+                                    !string.IsNullOrWhiteSpace(displayName) &&
+                                    string.Equals(game.Title.Trim(), displayName.Trim(), StringComparison.OrdinalIgnoreCase);
+
+                if (matchesPath || matchesTitle)
+                {
+                    game.AppId = appName;
+                    return appName;
+                }
+            }
+            catch
+            {
+                // Ignore malformed manifest files
+            }
+        }
+
+        return null;
+    }
+
+    private static string? ResolveTrackedProcessName(Game game, bool isRiotLaunch, bool isRockstarLaunch, bool isLauncherHandoff)
     {
         if (isRiotLaunch)
         {
@@ -261,9 +339,40 @@ public sealed partial class GameDetailsPage : Page
             }
         }
 
-        return !string.IsNullOrEmpty(game.ExecutablePath)
+        if (isRockstarLaunch)
+        {
+            string combined = $"{game.Title} {game.ExecutablePath} {game.InstallPath}";
+            if (combined.Contains("GTA", StringComparison.OrdinalIgnoreCase) ||
+                combined.Contains("GTAV", StringComparison.OrdinalIgnoreCase) ||
+                combined.Contains("Grand Theft Auto", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!string.IsNullOrWhiteSpace(game.InstallPath) && Directory.Exists(game.InstallPath))
+                {
+                    if (File.Exists(Path.Combine(game.InstallPath, "GTA5_Enhanced.exe")))
+                        return "GTA5_Enhanced";
+                    if (File.Exists(Path.Combine(game.InstallPath, "GTA5.exe")))
+                        return "GTA5";
+                }
+
+                return Process.GetProcessesByName("GTA5_Enhanced").Length > 0
+                    ? "GTA5_Enhanced"
+                    : "GTA5";
+            }
+        }
+
+        string? exeName = !string.IsNullOrEmpty(game.ExecutablePath)
             ? Path.GetFileNameWithoutExtension(game.ExecutablePath)
             : null;
+
+        if (isLauncherHandoff && !string.IsNullOrEmpty(exeName) &&
+            (exeName.StartsWith("PlayGTA", StringComparison.OrdinalIgnoreCase) ||
+             exeName.StartsWith("GTAVLauncher", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(exeName, "Launcher", StringComparison.OrdinalIgnoreCase)))
+        {
+            return null;
+        }
+
+        return exeName;
     }
 
     private static bool IsRiotGame(Game game) =>

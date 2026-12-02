@@ -377,13 +377,13 @@ public partial class App : Application
             Noxygen.Services.RecentGamesService.AddRecentGame(game.Title);
 
             var playtimeTracker = new PlaytimeTrackerService();
-            var sessionStartTime = DateTime.Now;
 
             Process? launchedProcess = null;
             bool isRiotLaunch = IsRiotGame(game);
+            bool isRockstarLaunch = IsRockstarGame(game);
             string? epicAppId = IsEpicGame(game) ? ResolveEpicAppId(game) : null;
-            bool isLauncherHandoff = isRiotLaunch || !string.IsNullOrEmpty(epicAppId);
-            string? targetExeName = ResolveTrackedProcessName(game, isLauncherHandoff);
+            bool isLauncherHandoff = isRiotLaunch || isRockstarLaunch || !string.IsNullOrEmpty(epicAppId);
+            string? targetExeName = ResolveTrackedProcessName(game, isRiotLaunch, isRockstarLaunch, isLauncherHandoff);
 
             if (string.Equals(game.Launcher, "Steam", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(game.AppId))
             {
@@ -408,7 +408,8 @@ public partial class App : Application
                 {
                     FileName = game.ExecutablePath,
                     WorkingDirectory = Path.GetDirectoryName(game.ExecutablePath) ?? string.Empty,
-                    UseShellExecute = false
+                    UseShellExecute = game.RunAsAdmin || isRockstarLaunch,
+                    Verb = game.RunAsAdmin ? "runas" : string.Empty
                 });
             }
 
@@ -419,6 +420,7 @@ public partial class App : Application
 
             if (launchedProcess != null && !isLauncherHandoff)
             {
+                var sessionStartTime = DateTime.Now;
                 launchedProcess.EnableRaisingEvents = true;
                 launchedProcess.Exited += async (s, args) =>
                 {
@@ -445,6 +447,7 @@ public partial class App : Application
                         await Task.Delay(2500);
                     }
 
+                    // Start counting playtime only when the actual game process launches
                     var activeStartTime = DateTime.Now;
                     gameProc.EnableRaisingEvents = true;
                     var tcs = new TaskCompletionSource();
@@ -474,6 +477,24 @@ public partial class App : Application
     private static bool IsEpicGame(Game game) =>
         !string.IsNullOrWhiteSpace(game.Launcher) &&
         game.Launcher.StartsWith("Epic", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsRockstarGame(Game game)
+    {
+        if (!string.IsNullOrWhiteSpace(game.Launcher) &&
+            game.Launcher.StartsWith("Rockstar", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        string exeName = !string.IsNullOrWhiteSpace(game.ExecutablePath)
+            ? Path.GetFileNameWithoutExtension(game.ExecutablePath)
+            : string.Empty;
+
+        return exeName.StartsWith("PlayGTA", StringComparison.OrdinalIgnoreCase) ||
+               exeName.StartsWith("GTAVLauncher", StringComparison.OrdinalIgnoreCase) ||
+               (!string.IsNullOrWhiteSpace(game.ExecutablePath) &&
+                game.ExecutablePath.Contains("Rockstar Games", StringComparison.OrdinalIgnoreCase));
+    }
 
     private static string? ResolveEpicAppId(Game game)
     {
@@ -527,9 +548,9 @@ public partial class App : Application
         return null;
     }
 
-    private static string? ResolveTrackedProcessName(Game game, bool isLauncherHandoff)
+    private static string? ResolveTrackedProcessName(Game game, bool isRiotLaunch, bool isRockstarLaunch, bool isLauncherHandoff)
     {
-        if (isLauncherHandoff)
+        if (isRiotLaunch)
         {
             string combined = $"{game.Title} {game.ExecutablePath} {game.AppId}";
             if (combined.Contains("valorant", StringComparison.OrdinalIgnoreCase))
@@ -543,9 +564,40 @@ public partial class App : Application
             }
         }
 
-        return !string.IsNullOrEmpty(game.ExecutablePath)
+        if (isRockstarLaunch)
+        {
+            string combined = $"{game.Title} {game.ExecutablePath} {game.InstallPath}";
+            if (combined.Contains("GTA", StringComparison.OrdinalIgnoreCase) ||
+                combined.Contains("GTAV", StringComparison.OrdinalIgnoreCase) ||
+                combined.Contains("Grand Theft Auto", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!string.IsNullOrWhiteSpace(game.InstallPath) && Directory.Exists(game.InstallPath))
+                {
+                    if (File.Exists(Path.Combine(game.InstallPath, "GTA5_Enhanced.exe")))
+                        return "GTA5_Enhanced";
+                    if (File.Exists(Path.Combine(game.InstallPath, "GTA5.exe")))
+                        return "GTA5";
+                }
+
+                return Process.GetProcessesByName("GTA5_Enhanced").Length > 0
+                    ? "GTA5_Enhanced"
+                    : "GTA5";
+            }
+        }
+
+        string? exeName = !string.IsNullOrEmpty(game.ExecutablePath)
             ? Path.GetFileNameWithoutExtension(game.ExecutablePath)
             : null;
+
+        if (isLauncherHandoff && !string.IsNullOrEmpty(exeName) &&
+            (exeName.StartsWith("PlayGTA", StringComparison.OrdinalIgnoreCase) ||
+             exeName.StartsWith("GTAVLauncher", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(exeName, "Launcher", StringComparison.OrdinalIgnoreCase)))
+        {
+            return null;
+        }
+
+        return exeName;
     }
 
     private static bool IsRiotGame(Game game) =>

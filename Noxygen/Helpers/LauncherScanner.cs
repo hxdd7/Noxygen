@@ -25,7 +25,7 @@ public static class LauncherScanner
                     Name = "Steam",
                     ExecutablePath = exe,
                     UriScheme = "steam://open/main",
-                    IconPath = "ms-appx:///Assets/Launchers/Steam.png"
+                    IconPath = LauncherIconExtractor.ExtractAndCacheIcon(exe, "Steam")
                 });
             }
         }
@@ -39,7 +39,7 @@ public static class LauncherScanner
                 Name = "Epic Games",
                 ExecutablePath = epicExe,
                 UriScheme = "com.epicgames.launcher://",
-                IconPath = "ms-appx:///Assets/Launchers/EpicGames.png"
+                IconPath = LauncherIconExtractor.ExtractAndCacheIcon(epicExe, "Epic Games")
             });
         }
 
@@ -58,7 +58,7 @@ public static class LauncherScanner
             {
                 Name = "GOG Galaxy",
                 ExecutablePath = gogExe,
-                IconPath = "ms-appx:///Assets/Launchers/Gog.png"
+                IconPath = LauncherIconExtractor.ExtractAndCacheIcon(gogExe, "GOG Galaxy")
             });
         }
 
@@ -71,11 +71,33 @@ public static class LauncherScanner
                 Name = "Riot Client",
                 ExecutablePath = riotExe,
                 UriScheme = "riotclient://",
-                IconPath = "ms-appx:///Assets/Launchers/RiotGames.png"
+                IconPath = LauncherIconExtractor.ExtractAndCacheIcon(riotExe, "Riot Client")
             });
         }
 
-        // 5. EA App (Registry + All Drives Fallback)
+        // 5. Rockstar Games Launcher (Registry + All Drives Fallback)
+        string? rockstarInstallDir = GetRegistryValue(Registry.LocalMachine, @"SOFTWARE\WOW6432Node\Rockstar Games\Launcher", "InstallFolder")
+                                  ?? GetRegistryValue(Registry.LocalMachine, @"SOFTWARE\Rockstar Games\Launcher", "InstallFolder");
+        string rockstarExe = !string.IsNullOrWhiteSpace(rockstarInstallDir)
+            ? Path.Combine(rockstarInstallDir, "Launcher.exe")
+            : string.Empty;
+
+        if (string.IsNullOrWhiteSpace(rockstarExe) || !File.Exists(rockstarExe))
+        {
+            rockstarExe = FindFileAcrossAllDrives(@"Rockstar Games\Launcher\Launcher.exe") ?? string.Empty;
+        }
+
+        if (!string.IsNullOrWhiteSpace(rockstarExe) && File.Exists(rockstarExe))
+        {
+            launchers.Add(new Launcher
+            {
+                Name = "Rockstar Games Launcher",
+                ExecutablePath = rockstarExe,
+                IconPath = LauncherIconExtractor.ExtractAndCacheIcon(rockstarExe, "Rockstar Games Launcher")
+            });
+        }
+
+        // 6. EA App (Registry + All Drives Fallback)
         string? eaExe = GetRegistryValue(Registry.LocalMachine, @"SOFTWARE\WOW6432Node\Electronic Arts\EA Desktop", "Client Path")
                      ?? GetRegistryValue(Registry.LocalMachine, @"SOFTWARE\Electronic Arts\EA Desktop", "Client Path");
 
@@ -92,11 +114,11 @@ public static class LauncherScanner
                 Name = "EA App",
                 ExecutablePath = eaExe,
                 UriScheme = "origin://",
-                IconPath = "ms-appx:///Assets/Launchers/EA.png"
+                IconPath = LauncherIconExtractor.ExtractAndCacheIcon(eaExe, "EA App")
             });
         }
 
-        // 6. Ubisoft Connect (Registry InstallDir + All Drives Fallback)
+        // 7. Ubisoft Connect (Registry InstallDir + All Drives Fallback)
         string? ubiDir = GetRegistryValue(Registry.LocalMachine, @"SOFTWARE\WOW6432Node\Ubisoft\Launcher", "InstallDir")
                       ?? GetRegistryValue(Registry.LocalMachine, @"SOFTWARE\Ubisoft\Launcher", "InstallDir");
 
@@ -119,7 +141,7 @@ public static class LauncherScanner
                 Name = "Ubisoft Connect",
                 ExecutablePath = ubiExe,
                 UriScheme = "uplay://",
-                IconPath = "ms-appx:///Assets/Launchers/Ubisoft.png"
+                IconPath = LauncherIconExtractor.ExtractAndCacheIcon(ubiExe, "Ubisoft Connect")
             });
         }
 
