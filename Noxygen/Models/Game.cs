@@ -1,5 +1,6 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
-using System.Runtime.CompilerServices;
+using System;
+using System.Globalization;
 
 namespace Noxygen.Models;
 
@@ -25,7 +26,26 @@ public partial class Game : ObservableObject
         set => SteamId = value;
     }
     public double InstalledSizeGb { get; set; }
-    public string DisplaySize => $"{InstalledSizeGb:F1} GB";
+
+    public string DisplaySize
+    {
+        get
+        {
+            if (InstalledSizeGb <= 0)
+            {
+                return "0 MB";
+            }
+
+            if (InstalledSizeGb < 1.0)
+            {
+                double sizeMb = Math.Round(InstalledSizeGb * 1024.0);
+                return $"{sizeMb.ToString("0", CultureInfo.CurrentCulture)} MB";
+            }
+
+            return $"{InstalledSizeGb.ToString("F1", CultureInfo.CurrentCulture)} GB";
+        }
+    }
+
     public string Launcher { get; set; } = "Custom";
 
     public string Company { get; set; } = string.Empty;

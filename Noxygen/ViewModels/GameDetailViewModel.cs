@@ -140,7 +140,7 @@ public partial class GameDetailViewModel : ObservableObject
 
         DeveloperText = string.IsNullOrWhiteSpace(game.Company) ? "Not specified" : game.Company.Trim();
         GenreText = "Not specified";
-        GameVersionText = game.InstalledSizeGb > 0 ? $"{game.InstalledSizeGb:0.##} GB" : "Not specified";
+        GameVersionText = FormatInstalledSize(game.InstalledSizeGb);
         InstallationText = string.IsNullOrWhiteSpace(game.Launcher) ? "Not specified" : game.Launcher.Trim();
         DescriptionText = string.IsNullOrWhiteSpace(game.Description) ? "No description available for this game." : game.Description.Trim();
 
@@ -159,6 +159,22 @@ public partial class GameDetailViewModel : ObservableObject
         PopulateStatistics(gameSessions);
         PopulateLastSevenDaysChart(gameSessions);
         PopulateSessions(gameSessions);
+    }
+
+    private static string FormatInstalledSize(double sizeGb)
+    {
+        if (sizeGb <= 0)
+        {
+            return "Not specified";
+        }
+
+        if (sizeGb < 1.0)
+        {
+            double sizeMb = Math.Round(sizeGb * 1024.0);
+            return $"{sizeMb.ToString("0", CultureInfo.CurrentCulture)} MB";
+        }
+
+        return $"{sizeGb.ToString("F1", CultureInfo.CurrentCulture)} GB";
     }
 
     private static ImageSource? CreateSafeImageSource(string? url)
