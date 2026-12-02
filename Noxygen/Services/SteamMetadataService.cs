@@ -58,9 +58,11 @@ public class SteamMetadataService
             {
                 var data = appData.GetProperty("data");
 
-                if (data.TryGetProperty("background", out var bg))
+                // Use the first non-video screenshot instead of Steam's store background
+                string? screenshotUrl = ExtractFirstScreenshotUrl(data);
+                if (!string.IsNullOrWhiteSpace(screenshotUrl))
                 {
-                    game.BackgroundUrl = bg.GetString() ?? game.BackgroundUrl;
+                    game.BackgroundUrl = screenshotUrl;
                 }
 
                 if (data.TryGetProperty("developers", out var devs) && devs.GetArrayLength() > 0)
@@ -85,6 +87,38 @@ public class SteamMetadataService
             // Fallback silently on network or parse failure, ensuring empty description
             game.Description = string.Empty;
         }
+    }
+
+    private static string? ExtractFirstScreenshotUrl(JsonElement data)
+    {
+        if (!data.TryGetProperty("screenshots", out var screenshots) ||
+            screenshots.ValueKind != JsonValueKind.Array ||
+            screenshots.GetArrayLength() == 0)
+        {
+            return null;
+        }
+
+        var firstScreenshot = screenshots[0];
+
+        if (firstScreenshot.TryGetProperty("path_full", out var fullPath))
+        {
+            string? fullUrl = fullPath.GetString();
+            if (!string.IsNullOrWhiteSpace(fullUrl))
+            {
+                return fullUrl;
+            }
+        }
+
+        if (firstScreenshot.TryGetProperty("path_thumbnail", out var thumbPath))
+        {
+            string? thumbUrl = thumbPath.GetString();
+            if (!string.IsNullOrWhiteSpace(thumbUrl))
+            {
+                return thumbUrl;
+            }
+        }
+
+        return null;
     }
 
     private async Task<string?> SearchSteamAppIdByTitleAsync(string title)
@@ -119,7 +153,7 @@ public class SteamMetadataService
         // Remove HTML tags
         string plainText = Regex.Replace(input, "<.*?>", string.Empty);
 
-        // Decode HTML entities (e.g., &quot;, &amp;, &quot;)
+        // Decode HTML entities (e.g., ", &, ")
         return HttpUtility.HtmlDecode(plainText).Trim();
     }
 }

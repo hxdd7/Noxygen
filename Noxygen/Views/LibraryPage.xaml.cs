@@ -30,13 +30,58 @@ public sealed partial class LibraryPage : Page
     {
         this.InitializeComponent();
         this.DataContext = ViewModel;
+        this.Loaded += LibraryPage_Loaded;
+        this.Unloaded += LibraryPage_Unloaded;
+    }
+
+    private void LibraryPage_Loaded(object sender, RoutedEventArgs e)
+    {
+        LibraryViewModel.GamesCacheUpdated -= OnGamesCacheUpdatedAsync;
+        LibraryViewModel.GamesCacheUpdated += OnGamesCacheUpdatedAsync;
+    }
+
+    private void LibraryPage_Unloaded(object sender, RoutedEventArgs e)
+    {
+        LibraryViewModel.GamesCacheUpdated -= OnGamesCacheUpdatedAsync;
+    }
+
+    private Task OnGamesCacheUpdatedAsync()
+    {
+        if (DispatcherQueue == null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var tcs = new TaskCompletionSource();
+        if (!DispatcherQueue.TryEnqueue(async () =>
+        {
+            try
+            {
+                await RefreshFromCacheAsync();
+                tcs.TrySetResult();
+            }
+            catch (Exception ex)
+            {
+                tcs.TrySetException(ex);
+            }
+        }))
+        {
+            tcs.TrySetResult();
+        }
+
+        return tcs.Task;
+    }
+
+    public async Task RefreshFromCacheAsync()
+    {
+        await ViewModel.InitializeAsync();
+        UpdateCardWidths(GetAvailableGridWidth());
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        await ViewModel.InitializeAsync();
-        UpdateCardWidths(GetAvailableGridWidth());
+        await RefreshFromCacheAsync();
     }
 
     private void GamesGridView_SizeChanged(object sender, SizeChangedEventArgs e)

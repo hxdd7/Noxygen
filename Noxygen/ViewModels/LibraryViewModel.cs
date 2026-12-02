@@ -20,6 +20,8 @@ public partial class LibraryViewModel : ObservableObject
 {
     private const string SortOptionKey = "AppGameSortOption";
 
+    public static event Func<Task>? GamesCacheUpdated;
+
     private readonly GameScanner _scanner = new();
     private readonly GameDataService _dataService = new();
     private readonly SteamMetadataService _metadataService = new();
@@ -315,6 +317,21 @@ public partial class LibraryViewModel : ObservableObject
         if (App.MainWindow is MainWindow mainWin)
         {
             mainWin.RefreshGlobalGamesCache();
+        }
+
+        if (GamesCacheUpdated != null)
+        {
+            foreach (Func<Task> handler in GamesCacheUpdated.GetInvocationList().Cast<Func<Task>>())
+            {
+                try
+                {
+                    await handler();
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Error notifying cache subscriber: {ex.Message}");
+                }
+            }
         }
     }
 

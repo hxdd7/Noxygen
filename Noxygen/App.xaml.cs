@@ -5,12 +5,14 @@ using Noxygen.Models;
 using Noxygen.Services;
 using Noxygen.ViewModels;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Windows.ApplicationModel.Activation;
 using Windows.Storage;
+using Windows.Storage.Pickers;
 using WinRT.Interop;
 
 namespace Noxygen;
@@ -19,6 +21,7 @@ public partial class App : Application
 {
     public static Window? MainWindow { get; private set; }
     public bool IsExitingApp { get; private set; }
+    private bool _hasCheckedMissingExecutables;
 
     public App()
     {
@@ -109,6 +112,149 @@ public partial class App : Application
         else
         {
             MainWindow.Activate();
+        }
+
+        // 5. Check for moved or deleted game executables once UI elements can host dialogs
+        MainWindow.DispatcherQueue.TryEnqueue(async () =>
+        {
+            await Task.Delay(350);
+            await CheckMissingGameExecutablesOnStartupAsync();
+        });
+    }
+
+    private async Task CheckMissingGameExecutablesOnStartupAsync()
+    {
+        if (_hasCheckedMissingExecutables) return;
+        _hasCheckedMissingExecutables = true;
+
+        try
+        {
+            if (MainWindow?.Content is not FrameworkElement root || root.XamlRoot == null)
+            {
+                return;
+            }
+
+            var dataService = new GameDataService();
+            var games = await dataService.LoadGamesAsync() ?? new List<Game>();
+
+            var missingGames = games
+                .Where(g => g != null &&
+                           !string.IsNullOrWhiteSpace(g.ExecutablePath) &&
+                           !File.Exists(g.ExecutablePath))
+                .ToList();
+
+            if (missingGames.Count == 0) return;
+
+            bool libraryModified = false;
+
+            foreach (var game in missingGames)
+            {
+                if (MainWindow?.Content is not FrameworkElement currentRoot || currentRoot.XamlRoot == null)
+                {
+                    break;
+                }
+
+                var dialog = new ContentDialog
+                {
+                    Title = "Game Executable Not Found",
+                    Content = $"The executable for \"{game.Title}\" could not be found:\n\n{game.ExecutablePath}\n\nWould you like to locate the .exe file or remove this game from Noxygen?",
+                    PrimaryButtonText = "Locate .exe",
+                    SecondaryButtonText = "Remove",
+                    CloseButtonText = "Skip",
+                    DefaultButton = ContentDialogButton.Primary,
+                    XamlRoot = currentRoot.XamlRoot
+                };
+
+                var decision = await dialog.ShowAsync();
+
+                if (decision == ContentDialogResult.Primary)
+                {
+                    string? newExePath = await PickExecutablePathAsync();
+                    if (!string.IsNullOrWhiteSpace(newExePath) && File.Exists(newExePath))
+                    {
+                        game.ExecutablePath = newExePath;
+
+                        string? exeDir = Path.GetDirectoryName(newExePath);
+                        if (!string.IsNullOrWhiteSpace(exeDir) && Directory.Exists(exeDir))
+                        {
+                            game.InstallPath = exeDir;
+                            game.InstalledSizeGb = await Task.Run(() => CalculateDirectorySizeGb(exeDir));
+                        }
+
+                        libraryModified = true;
+                    }
+                }
+                else if (decision == ContentDialogResult.Secondary)
+                {
+                    games.Remove(game);
+                    libraryModified = true;
+                }
+            }
+
+            if (libraryModified)
+            {
+                await dataService.SaveGamesAsync(games.Where(g => g != null).ToList());
+
+                if (MainWindow is MainWindow mw)
+                {
+                    mw.RefreshGlobalGamesCache();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[Missing Executable Startup Check Error]: {ex.Message}");
+        }
+    }
+
+    private static async Task<string?> PickExecutablePathAsync()
+    {
+        if (MainWindow is not Window mainWindow)
+        {
+            return null;
+        }
+
+        var picker = new FileOpenPicker
+        {
+            SuggestedStartLocation = PickerLocationId.ComputerFolder
+        };
+        picker.FileTypeFilter.Add(".exe");
+
+        IntPtr hwnd = WindowNative.GetWindowHandle(mainWindow);
+        InitializeWithWindow.Initialize(picker, hwnd);
+
+        StorageFile? file = await picker.PickSingleFileAsync();
+        return file?.Path;
+    }
+
+    private static double CalculateDirectorySizeGb(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return 0.0;
+
+        try
+        {
+            var dirInfo = new DirectoryInfo(path);
+            long totalBytes = 0;
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                AttributesToSkip = System.IO.FileAttributes.ReparsePoint | System.IO.FileAttributes.System
+            };
+
+            foreach (var file in dirInfo.EnumerateFiles("*", options))
+            {
+                if (file != null)
+                {
+                    totalBytes += file.Length;
+                }
+            }
+
+            return Math.Round(totalBytes / (1024.0 * 1024.0 * 1024.0), 2);
+        }
+        catch
+        {
+            return 0.0;
         }
     }
 

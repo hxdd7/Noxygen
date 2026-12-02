@@ -1,9 +1,12 @@
 ﻿using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -76,7 +79,7 @@ public class GameDataService
             {
                 // Existing game -> update install/exe paths in case they moved, keep custom URLs
                 existing.InstallPath = string.IsNullOrWhiteSpace(scanned.InstallPath) ? existing.InstallPath : scanned.InstallPath;
-                existing.ExecutablePath = string.IsNullOrWhiteSpace(existing.ExecutablePath) ? scanned.ExecutablePath : existing.ExecutablePath;
+                existing.ExecutablePath = string.IsNullOrWhiteSpace(existing.ExecutablePath) ? scanned.ExecutablePath : scanned.ExecutablePath;
                 if (scanned.InstalledSizeGb > 0)
                 {
                     existing.InstalledSizeGb = scanned.InstalledSizeGb;
@@ -181,7 +184,7 @@ public class GameDataService
             {
                 game.CoverArtUrl = await CacheImageAsync(game.CoverArtUrl, $"{game.Title}_cover");
                 game.BackgroundUrl = await CacheImageAsync(game.BackgroundUrl, $"{game.Title}_bg");
-                game.IconUrl = await CacheImageAsync(game.IconUrl, $"{game.Title}_icon");
+                game.IconUrl = await ResolveAndCacheIconAsync(game);
             }
 
             string json = JsonSerializer.Serialize(sanitized, new JsonSerializerOptions { WriteIndented = true });
@@ -201,6 +204,310 @@ public class GameDataService
             _saveLock.Release();
         }
     }
+
+    private async Task<string> ResolveAndCacheIconAsync(Game game)
+    {
+        // Keep existing valid cached icon if present
+        if (!string.IsNullOrWhiteSpace(game.IconUrl) && File.Exists(game.IconUrl))
+        {
+            return game.IconUrl;
+        }
+
+        // If IconUrl is a remote URL, cache it like other metadata images
+        if (!string.IsNullOrWhiteSpace(game.IconUrl) &&
+            (game.IconUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+             game.IconUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
+        {
+            return await CacheImageAsync(game.IconUrl, $"{game.Title}_icon");
+        }
+
+        // Extract directly from the game's .exe and save as a local PNG in ImageCache
+        if (!string.IsNullOrWhiteSpace(game.ExecutablePath) && File.Exists(game.ExecutablePath))
+        {
+            string? extractedPath = await Task.Run(() => ExtractExeIconToCache(game.ExecutablePath, $"{game.Title}_icon"));
+            if (!string.IsNullOrWhiteSpace(extractedPath) && File.Exists(extractedPath))
+            {
+                return extractedPath;
+            }
+        }
+
+        return game.IconUrl ?? string.Empty;
+    }
+
+    private string? ExtractExeIconToCache(string exePath, string filePrefix)
+    {
+        IntPtr hIconLarge = IntPtr.Zero;
+        IntPtr hIconSmall = IntPtr.Zero;
+        IntPtr hScreenDc = IntPtr.Zero;
+        ICONINFO iconInfo = default;
+
+        try
+        {
+            string safePrefix = string.Join("_", filePrefix.Split(Path.GetInvalidFileNameChars()));
+            string exeHash = GetMd5Hash(exePath.ToLowerInvariant());
+            string localFilePath = Path.Combine(ImageCacheFolder, $"{safePrefix}_{exeHash}.png");
+
+            if (File.Exists(localFilePath))
+            {
+                return localFilePath;
+            }
+
+            uint iconCount = ExtractIconEx(exePath, 0, out hIconLarge, out hIconSmall, 1);
+            IntPtr selectedIcon = hIconLarge != IntPtr.Zero ? hIconLarge : hIconSmall;
+            if (iconCount == 0 || selectedIcon == IntPtr.Zero)
+            {
+                return null;
+            }
+
+            if (!GetIconInfo(selectedIcon, out iconInfo) || iconInfo.hbmColor == IntPtr.Zero)
+            {
+                return null;
+            }
+
+            if (GetObject(iconInfo.hbmColor, Marshal.SizeOf<BITMAP>(), out BITMAP bmp) == 0 ||
+                bmp.bmWidth <= 0 || bmp.bmHeight <= 0)
+            {
+                return null;
+            }
+
+            int width = bmp.bmWidth;
+            int height = bmp.bmHeight;
+
+            hScreenDc = GetDC(IntPtr.Zero);
+            var bmi = new BITMAPINFO
+            {
+                bmiHeader = new BITMAPINFOHEADER
+                {
+                    biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
+                    biWidth = width,
+                    biHeight = -height, // Top-down DIB
+                    biPlanes = 1,
+                    biBitCount = 32,
+                    biCompression = 0 // BI_RGB
+                }
+            };
+
+            byte[] bgraPixels = new byte[width * height * 4];
+            int scanLines = GetDIBits(hScreenDc, iconInfo.hbmColor, 0, (uint)height, bgraPixels, ref bmi, 0);
+            if (scanLines == 0)
+            {
+                return null;
+            }
+
+            // Convert BGRA to RGBA and preserve alpha channel
+            byte[] rgbaPixels = new byte[bgraPixels.Length];
+            bool hasNonZeroAlpha = false;
+            for (int i = 0; i < bgraPixels.Length; i += 4)
+            {
+                byte b = bgraPixels[i];
+                byte g = bgraPixels[i + 1];
+                byte r = bgraPixels[i + 2];
+                byte a = bgraPixels[i + 3];
+
+                if (a > 0) hasNonZeroAlpha = true;
+
+                rgbaPixels[i] = r;
+                rgbaPixels[i + 1] = g;
+                rgbaPixels[i + 2] = b;
+                rgbaPixels[i + 3] = a;
+            }
+
+            if (!hasNonZeroAlpha)
+            {
+                for (int i = 3; i < rgbaPixels.Length; i += 4)
+                {
+                    rgbaPixels[i] = 255;
+                }
+            }
+
+            byte[] pngBytes = EncodeRgbaToPng(rgbaPixels, width, height);
+            File.WriteAllBytes(localFilePath, pngBytes);
+
+            return localFilePath;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[IconExtraction] Failed for '{exePath}': {ex.Message}");
+            return null;
+        }
+        finally
+        {
+            if (hScreenDc != IntPtr.Zero) ReleaseDC(IntPtr.Zero, hScreenDc);
+            if (iconInfo.hbmColor != IntPtr.Zero) DeleteObject(iconInfo.hbmColor);
+            if (iconInfo.hbmMask != IntPtr.Zero) DeleteObject(iconInfo.hbmMask);
+            if (hIconLarge != IntPtr.Zero) DestroyIcon(hIconLarge);
+            if (hIconSmall != IntPtr.Zero) DestroyIcon(hIconSmall);
+        }
+    }
+
+    private static byte[] EncodeRgbaToPng(byte[] rgbaPixels, int width, int height)
+    {
+        int stride = width * 4;
+        byte[] rawScanlines = new byte[height * (1 + stride)];
+
+        for (int y = 0; y < height; y++)
+        {
+            int dstRowStart = y * (1 + stride);
+            rawScanlines[dstRowStart] = 0; // Filter type 0 (None)
+            Buffer.BlockCopy(rgbaPixels, y * stride, rawScanlines, dstRowStart + 1, stride);
+        }
+
+        byte[] compressedData;
+        using (var ms = new MemoryStream())
+        {
+            using (var zlib = new ZLibStream(ms, CompressionLevel.Optimal, leaveOpen: true))
+            {
+                zlib.Write(rawScanlines, 0, rawScanlines.Length);
+            }
+            compressedData = ms.ToArray();
+        }
+
+        byte[] ihdrData = new byte[13];
+        BinaryPrimitives.WriteUInt32BigEndian(ihdrData.AsSpan(0, 4), (uint)width);
+        BinaryPrimitives.WriteUInt32BigEndian(ihdrData.AsSpan(4, 4), (uint)height);
+        ihdrData[8] = 8; // Bit depth
+        ihdrData[9] = 6; // Color type: RGBA
+        ihdrData[10] = 0; // Compression method
+        ihdrData[11] = 0; // Filter method
+        ihdrData[12] = 0; // Interlace method
+
+        using var pngStream = new MemoryStream();
+        // PNG signature
+        pngStream.Write(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 });
+        WritePngChunk(pngStream, "IHDR", ihdrData);
+        WritePngChunk(pngStream, "IDAT", compressedData);
+        WritePngChunk(pngStream, "IEND", Array.Empty<byte>());
+
+        return pngStream.ToArray();
+    }
+
+    private static void WritePngChunk(Stream output, string chunkType, byte[] data)
+    {
+        byte[] typeBytes = Encoding.ASCII.GetBytes(chunkType);
+        byte[] lengthBytes = new byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(lengthBytes, (uint)data.Length);
+
+        output.Write(lengthBytes, 0, 4);
+        output.Write(typeBytes, 0, 4);
+        if (data.Length > 0)
+        {
+            output.Write(data, 0, data.Length);
+        }
+
+        uint crc = ComputePngCrc32(typeBytes, data);
+        byte[] crcBytes = new byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(crcBytes, crc);
+        output.Write(crcBytes, 0, 4);
+    }
+
+    private static uint ComputePngCrc32(byte[] typeBytes, byte[] data)
+    {
+        uint crc = 0xFFFFFFFFu;
+        foreach (byte b in typeBytes)
+        {
+            crc = UpdateCrc32(crc, b);
+        }
+        foreach (byte b in data)
+        {
+            crc = UpdateCrc32(crc, b);
+        }
+        return crc ^ 0xFFFFFFFFu;
+    }
+
+    private static uint UpdateCrc32(uint crc, byte b)
+    {
+        crc ^= b;
+        for (int i = 0; i < 8; i++)
+        {
+            uint mask = (uint)-(int)(crc & 1u);
+            crc = (crc >> 1) ^ (0xEDB88320u & mask);
+        }
+        return crc;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ICONINFO
+    {
+        public bool fIcon;
+        public int xHotspot;
+        public int yHotspot;
+        public IntPtr hbmMask;
+        public IntPtr hbmColor;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BITMAP
+    {
+        public int bmType;
+        public int bmWidth;
+        public int bmHeight;
+        public int bmWidthBytes;
+        public ushort bmPlanes;
+        public ushort bmBitsPixel;
+        public IntPtr bmBits;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BITMAPINFOHEADER
+    {
+        public uint biSize;
+        public int biWidth;
+        public int biHeight;
+        public ushort biPlanes;
+        public ushort biBitCount;
+        public uint biCompression;
+        public uint biSizeImage;
+        public int biXPelsPerMeter;
+        public int biYPelsPerMeter;
+        public uint biClrUsed;
+        public uint biClrImportant;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BITMAPINFO
+    {
+        public BITMAPINFOHEADER bmiHeader;
+        public uint bmiColors;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint ExtractIconEx(
+        string lpszFile,
+        int nIconIndex,
+        out IntPtr phiconLarge,
+        out IntPtr phiconSmall,
+        uint nIcons);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetIconInfo(IntPtr hIcon, out ICONINFO piconinfo);
+
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int GetObject(IntPtr hObject, int nCount, out BITMAP lpObject);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    private static extern int GetDIBits(
+        IntPtr hdc,
+        IntPtr hbmp,
+        uint uStartScan,
+        uint cScanLines,
+        [Out] byte[] lpvBits,
+        ref BITMAPINFO lpbi,
+        uint uUsage);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeleteObject(IntPtr hObject);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDC(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
 
     private async Task<string> CacheImageAsync(string rawUrl, string filePrefix)
     {
