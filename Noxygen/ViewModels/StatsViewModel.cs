@@ -50,6 +50,7 @@ public partial class StatsViewModel : ObservableObject
     private List<PlaytimeSession> _allSessions = new();
     private List<Game> _allGames = new();
     private ElementTheme _currentTheme = ElementTheme.Default;
+    private Color? _themeAccentColor;
     private DateTime _inspectedDate = DateTime.Today;
     private DateTime? _pinnedDate;
 
@@ -158,6 +159,7 @@ public partial class StatsViewModel : ObservableObject
     {
         _dispatcherQueue?.TryEnqueue(() =>
         {
+            _themeAccentColor = null;
             UpdateAccentScaleBrushes();
             if (_allSessions.Count > 0 || HeatmapDays.Count > 0)
             {
@@ -172,9 +174,10 @@ public partial class StatsViewModel : ObservableObject
         RecalculateStats();
     }
 
-    public async Task InitializeAsync(ElementTheme theme = ElementTheme.Default)
+    public async Task InitializeAsync(ElementTheme theme = ElementTheme.Default, Color? accentColor = null)
     {
         _currentTheme = theme;
+        _themeAccentColor = accentColor;
         _pinnedDate = null;
         _allSessions = await _trackerService.LoadSessionsAsync() ?? new List<PlaytimeSession>();
         _allGames = await _dataService.LoadGamesAsync() ?? new List<Game>();
@@ -185,9 +188,14 @@ public partial class StatsViewModel : ObservableObject
         SelectHeatmapDay(DateTime.Today, isFromHover: false);
     }
 
-    public void RefreshHeatmapTheme(ElementTheme theme)
+    public void RefreshHeatmapTheme(ElementTheme theme, Color? accentColor = null)
     {
         _currentTheme = theme;
+        if (accentColor.HasValue)
+        {
+            _themeAccentColor = accentColor.Value;
+        }
+
         UpdateAccentScaleBrushes();
         if (_allSessions.Count > 0 || HeatmapDays.Count > 0)
         {
@@ -203,10 +211,10 @@ public partial class StatsViewModel : ObservableObject
 
         Color accent = GetCurrentAccentColor();
 
-        // Level 1: 100% transparent (0% accent opacity) over subtle empty base
+        // Neutral gray empty state (independent of Windows accent color, dynamic for Dark/Light theme)
         HeatLevel1Brush = isDark
-            ? new SolidColorBrush(Color.FromArgb(255, 23, 28, 34))
-            : new SolidColorBrush(Color.FromArgb(255, 228, 232, 238));
+            ? new SolidColorBrush(Color.FromArgb(255, 42, 42, 42))
+            : new SolidColorBrush(Color.FromArgb(255, 226, 226, 226));
 
         // Level 2: 75% transparent (25% accent opacity)
         HeatLevel2Brush = new SolidColorBrush(Color.FromArgb(64, accent.R, accent.G, accent.B));
@@ -384,6 +392,11 @@ public partial class StatsViewModel : ObservableObject
 
     private Color GetCurrentAccentColor()
     {
+        if (_themeAccentColor.HasValue)
+        {
+            return _themeAccentColor.Value;
+        }
+
         if (Microsoft.UI.Xaml.Application.Current?.Resources.TryGetValue("AccentFillColorDefaultBrush", out var brushObj) == true &&
             brushObj is SolidColorBrush solidBrush)
         {

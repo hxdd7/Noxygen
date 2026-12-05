@@ -326,6 +326,16 @@
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
 
+                            <!-- Theme-aware accent color probe -->
+                            <Border x:Name="HeatmapAccentProbe"
+                                    Width="1"
+                                    Height="1"
+                                    Opacity="0"
+                                    IsHitTestVisible="False"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Top"
+                                    Background="{ThemeResource AccentFillColorDefaultBrush}" />
+
                             <Grid Grid.Row="0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="36" />

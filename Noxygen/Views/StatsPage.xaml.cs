@@ -213,12 +213,12 @@ public sealed partial class StatsPage : Page
     }
 
     private static IEnumerable
-        <T> FindChildren
+        <T>FindChildren
             <T>(DependencyObject parent) where T : DependencyObject
     {
         int count = VisualTreeHelper.GetChildrenCount(parent);
         for (int i = 0; i
-                < count; i++)
+                <count; i++)
         {
             var child = VisualTreeHelper.GetChild(parent, i);
             if (child is T typed)
