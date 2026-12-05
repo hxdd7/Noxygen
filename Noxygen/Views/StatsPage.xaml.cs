@@ -2,9 +2,12 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Noxygen.ViewModels;
 using System;
+using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 
 namespace Noxygen.Views;
@@ -27,6 +30,17 @@ public sealed partial class StatsPage : Page
         this.SizeChanged += OnPageSizeChanged;
         this.ActualThemeChanged += OnActualThemeChanged;
         HeatmapHorizontalScrollViewer.SizeChanged += OnHeatmapScrollViewerSizeChanged;
+        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        ViewModel.TopPlayedGames.CollectionChanged += (_, _) =>
+            DispatcherQueue.TryEnqueue(RefreshAllShareBarWidths);
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(StatsViewModel.SelectedTimePeriod))
+        {
+            DispatcherQueue.TryEnqueue(RefreshAllShareBarWidths);
+        }
     }
 
     private void OnPageSizeChanged(object sender, SizeChangedEventArgs e)
@@ -34,6 +48,7 @@ public sealed partial class StatsPage : Page
         UpdateResponsiveLayouts(e.NewSize.Width);
         SyncHeatmapScrollBar();
         ScheduleScrollToEndIfNeeded();
+        RefreshAllShareBarWidths();
     }
 
     private void OnHeatmapScrollViewerSizeChanged(object sender, SizeChangedEventArgs e)
@@ -149,6 +164,24 @@ public sealed partial class StatsPage : Page
         ViewModel.SelectHeatmapDay(DateTime.Today, isFromHover: false);
     }
 
+    private void OnLeaderboardElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
+    {
+        if (args.Element is FrameworkElement element)
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                foreach (var trackGrid in FindChildren
+<Grid>(element))
+                {
+                    if (trackGrid.Tag is GamePlayStatItem && trackGrid.Children.FirstOrDefault() is Border)
+                    {
+                        UpdateShareBarFillWidth(trackGrid);
+                    }
+                }
+            });
+        }
+    }
+
     private void OnShareBarTrackLoaded(object sender, RoutedEventArgs e)
     {
         if (sender is Grid trackGrid)
@@ -165,23 +198,59 @@ public sealed partial class StatsPage : Page
         }
     }
 
+    private void RefreshAllShareBarWidths()
+    {
+        if (LeaderboardCard == null) return;
+
+        foreach (var trackGrid in FindChildren
+    <Grid>(LeaderboardCard))
+        {
+            if (trackGrid.Tag is GamePlayStatItem && trackGrid.Children.FirstOrDefault() is Border)
+            {
+                UpdateShareBarFillWidth(trackGrid);
+            }
+        }
+    }
+
+    private static IEnumerable
+        <T> FindChildren
+            <T>(DependencyObject parent) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(parent);
+        for (int i = 0; i
+                < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T typed)
+            {
+                yield return typed;
+            }
+
+            foreach (var desc in FindChildren<T>(child))
+            {
+                yield return desc;
+            }
+        }
+    }
+
     private static void UpdateShareBarFillWidth(Grid trackGrid)
     {
         if (trackGrid.Children.FirstOrDefault() is not Border fillBorder)
             return;
 
+        fillBorder.Width = 0;
+
         GamePlayStatItem? item = trackGrid.Tag as GamePlayStatItem ?? trackGrid.DataContext as GamePlayStatItem;
-        if (item == null || item.ShareRatio <= 0)
-        {
-            fillBorder.Width = 0;
+        if (item == null || item.ShareRatio
+                    <= 0)
             return;
-        }
 
         double trackWidth = trackGrid.ActualWidth;
-        if (trackWidth <= 0) return;
+        if (trackWidth <= 0)
+            return;
 
-        double targetWidth = trackWidth * item.ShareRatio;
-        fillBorder.Width = Math.Clamp(targetWidth, 4.0, trackWidth);
+        double targetWidth = trackWidth * Math.Clamp(item.ShareRatio, 0.0, 1.0);
+        fillBorder.Width = Math.Clamp(targetWidth, 2.0, trackWidth);
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -193,6 +262,7 @@ public sealed partial class StatsPage : Page
         await ViewModel.InitializeAsync(this.ActualTheme);
         SyncHeatmapScrollBar();
         ScheduleScrollToEndIfNeeded();
+        DispatcherQueue.TryEnqueue(RefreshAllShareBarWidths);
     }
 
     private void UpdateResponsiveLayouts(double width)

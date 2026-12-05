@@ -12,14 +12,16 @@
         <converters:StringToImageSourceConverter x:Key="StringToImageConverter" />
     </Page.Resources>
 
-    <Grid Padding="48">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Top Header & Command Bar -->
-        <Grid Grid.Row="0" Margin="0,0,12,24">
+        <!-- Sticky Top Header & Command Bar -->
+        <Grid Grid.Row="0"
+              Padding="48,48,48,0"
+              Background="Transparent">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -67,6 +69,7 @@
         <!-- Games Grid -->
         <GridView x:Name="GamesGridView"
                   Grid.Row="1"
+                  Padding="48,24,48,0"
                   ItemsSource="{x:Bind ViewModel.DetectedGames, Mode=OneWay}"
                   SelectionMode="None"
                   IsItemClickEnabled="True"
@@ -92,6 +95,7 @@
             </GridView.ItemsPanel>
             <GridView.ItemContainerStyle>
                 <Style TargetType="GridViewItem">
+                    <Setter Property="HorizontalAlignment" Value="Stretch" />
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                     <Setter Property="VerticalContentAlignment" Value="Stretch" />
                     <Setter Property="Padding" Value="0" />

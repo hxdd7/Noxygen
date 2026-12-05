@@ -13,471 +13,641 @@
         <converters:StringToImageSourceConverter x:Key="StringToImageConverter" />
     </Page.Resources>
 
-    <ScrollViewer Padding="48">
-        <StackPanel Spacing="24">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-            <!-- Header + Time Period Dropdown -->
-            <Grid ColumnSpacing="12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+        <!-- Sticky Header + Time Period Dropdown -->
+        <Grid Grid.Row="0"
+              ColumnSpacing="12"
+              Padding="48,48,48,0"
+              Background="Transparent">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
 
-                <TextBlock Grid.Column="0"
-                           Text="Statistics"
-                           FontSize="28"
-                           FontWeight="SemiBold"
-                           VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="0"
+                       Text="Statistics"
+                       FontSize="28"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" />
 
-                <ComboBox Grid.Column="1"
-                          SelectedIndex="{x:Bind ViewModel.SelectedTimePeriod, Mode=TwoWay, Converter={StaticResource EnumToIntConverter}}"
-                          MinWidth="130"
-                          MaxWidth="160"
-                          VerticalAlignment="Center">
-                    <ComboBoxItem Content="Last Week" />
-                    <ComboBoxItem Content="Last Month" />
-                    <ComboBoxItem Content="Last Year" />
-                    <ComboBoxItem Content="All Time" />
-                </ComboBox>
-            </Grid>
+            <ComboBox Grid.Column="1"
+                      SelectedIndex="{x:Bind ViewModel.SelectedTimePeriod, Mode=TwoWay, Converter={StaticResource EnumToIntConverter}}"
+                      MinWidth="130"
+                      MaxWidth="160"
+                      VerticalAlignment="Center">
+                <ComboBoxItem Content="Last Week" />
+                <ComboBoxItem Content="Last Month" />
+                <ComboBoxItem Content="Last Year" />
+                <ComboBoxItem Content="All Time" />
+            </ComboBox>
+        </Grid>
 
-            <!-- Wide Layout: 4 Summary Cards Side-by-Side -->
-            <Grid x:Name="SummaryCardsWideGrid" ColumnSpacing="16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+        <!-- Scrollable Content -->
+        <ScrollViewer Grid.Row="1" Padding="48,24,48,0">
+            <StackPanel Spacing="24">
 
-                <Border Grid.Column="0" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="Total Playtime" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{x:Bind ViewModel.TotalPlaytimeFormatted, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" FontWeight="Bold" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                </Border>
+                <!-- Wide Layout: 4 Summary Cards Side-by-Side -->
+                <Grid x:Name="SummaryCardsWideGrid" ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="Average Daily" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{x:Bind ViewModel.AverageDailyFormatted, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" FontWeight="Bold" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                </Border>
+                    <Border Grid.Column="0" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Total Playtime" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{x:Bind ViewModel.TotalPlaytimeFormatted, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" FontWeight="Bold" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
 
-                <Border Grid.Column="2" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="Most Played" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{x:Bind ViewModel.PeriodFavoriteGameTitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" FontWeight="Bold" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                </Border>
+                    <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Average Daily" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{x:Bind ViewModel.AverageDailyFormatted, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" FontWeight="Bold" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
 
-                <Border Grid.Column="3" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="Recorded Sessions" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{x:Bind ViewModel.TotalSessionsCount, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" FontWeight="Bold" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                </Border>
-            </Grid>
+                    <Border Grid.Column="2" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Most Played" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{x:Bind ViewModel.PeriodFavoriteGameTitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" FontWeight="Bold" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
 
-            <!-- Narrow Layout: 4 Summary Cards Stacked Vertically -->
-            <StackPanel x:Name="SummaryCardsNarrowStack" Spacing="10" Visibility="Collapsed">
-                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="Total Playtime" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Text="{x:Bind ViewModel.TotalPlaytimeFormatted, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" FontWeight="Bold" />
-                    </StackPanel>
-                </Border>
+                    <Border Grid.Column="3" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Recorded Sessions" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{x:Bind ViewModel.TotalSessionsCount, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" FontWeight="Bold" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
 
-                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="Average Daily" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Text="{x:Bind ViewModel.AverageDailyFormatted, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" FontWeight="Bold" />
-                    </StackPanel>
-                </Border>
+                <!-- Narrow Layout: 4 Summary Cards Stacked Vertically -->
+                <StackPanel x:Name="SummaryCardsNarrowStack" Spacing="10" Visibility="Collapsed">
+                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Total Playtime" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{x:Bind ViewModel.TotalPlaytimeFormatted, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" FontWeight="Bold" />
+                        </StackPanel>
+                    </Border>
 
-                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="Most Played" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Text="{x:Bind ViewModel.PeriodFavoriteGameTitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" FontWeight="Bold" />
-                    </StackPanel>
-                </Border>
+                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Average Daily" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{x:Bind ViewModel.AverageDailyFormatted, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" FontWeight="Bold" />
+                        </StackPanel>
+                    </Border>
 
-                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="Recorded Sessions" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Text="{x:Bind ViewModel.TotalSessionsCount, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" FontWeight="Bold" />
-                    </StackPanel>
-                </Border>
-            </StackPanel>
+                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Most Played" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{x:Bind ViewModel.PeriodFavoriteGameTitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" FontWeight="Bold" />
+                        </StackPanel>
+                    </Border>
 
-            <!-- Playtime Activity (Weekday Bar Chart) + Session Insights -->
-            <Grid x:Name="ActivityInsightsGrid" ColumnSpacing="16" RowSpacing="16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="ActivityLeftCol" Width="*" />
-                    <ColumnDefinition x:Name="ActivityRightCol" Width="320" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Recorded Sessions" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{x:Bind ViewModel.TotalSessionsCount, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" FontWeight="Bold" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
 
-                <!-- Left: Playtime Activity by Active Day of Week -->
-                <Border x:Name="WeekdayActivityCard"
-                        Grid.Row="0"
-                        Grid.Column="0"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="22,20">
-                    <Grid RowSpacing="12">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="156" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
+                <!-- Playtime Activity (Weekday Bar Chart) + Session Insights -->
+                <Grid x:Name="ActivityInsightsGrid" ColumnSpacing="16" RowSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="ActivityLeftCol" Width="*" />
+                        <ColumnDefinition x:Name="ActivityRightCol" Width="320" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
 
-                        <Grid Grid.Row="0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Spacing="2">
-                                <TextBlock Text="Playtime Activity" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBlock Text="Average playtime per active day of week"
-                                           Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-                            <TextBlock Grid.Column="1"
-                                       Text="{x:Bind ViewModel.PeakWeekdayText, Mode=OneWay}"
-                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                       VerticalAlignment="Center" />
-                        </Grid>
+                    <!-- Left: Playtime Activity by Active Day of Week -->
+                    <Border x:Name="WeekdayActivityCard"
+                            Grid.Row="0"
+                            Grid.Column="0"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="22,20">
+                        <Grid RowSpacing="12">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="156" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="1"
-                                   Text="Calculated from total playtime on each weekday divided by active days in the selected period."
-                                   Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-                        <Grid Grid.Row="2" ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="56" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-
-                            <Grid Grid.Column="0">
-                                <TextBlock Text="{x:Bind ViewModel.WeekdayScaleMaxText, Mode=OneWay}"
-                                           Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                           VerticalAlignment="Top" />
-                                <TextBlock Text="{x:Bind ViewModel.WeekdayScaleMidText, Mode=OneWay}"
+                            <Grid Grid.Row="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Playtime Activity" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Text="Average playtime per active day of week"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1"
+                                           Text="{x:Bind ViewModel.PeakWeekdayText, Mode=OneWay}"
                                            Style="{StaticResource CaptionTextBlockStyle}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                            VerticalAlignment="Center" />
-                                <TextBlock Text="0 mins"
-                                           Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                           VerticalAlignment="Bottom" />
                             </Grid>
 
-                            <Grid Grid.Column="1">
-                                <Border Height="1"
-                                    VerticalAlignment="Center"
-                                    Background="{ThemeResource ControlStrokeColorDefaultBrush}"
-                                    Opacity="0.25" />
+                            <TextBlock Grid.Row="1"
+                                       Text="Calculated from total playtime on each weekday divided by active days in the selected period."
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
-                                <Border Width="1"
-                                    HorizontalAlignment="Left"
-                                    Background="{ThemeResource ControlStrokeColorDefaultBrush}"
-                                    Opacity="0.65" />
-                                <Border Height="1"
-                                    VerticalAlignment="Bottom"
-                                    Background="{ThemeResource ControlStrokeColorDefaultBrush}"
-                                    Opacity="0.65" />
+                            <Grid Grid.Row="2" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="56" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
 
-                                <Grid ColumnSpacing="10" Margin="10,0,6,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
+                                <Grid Grid.Column="0">
+                                    <TextBlock Text="{x:Bind ViewModel.WeekdayScaleMaxText, Mode=OneWay}"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               VerticalAlignment="Top" />
+                                    <TextBlock Text="{x:Bind ViewModel.WeekdayScaleMidText, Mode=OneWay}"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Text="0 mins"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               VerticalAlignment="Bottom" />
+                                </Grid>
 
-                                    <Border Grid.Column="0" Height="{x:Bind ViewModel.WeekdayBars[0].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[0].TooltipText, Mode=OneWay}" />
-                                    <Border Grid.Column="1" Height="{x:Bind ViewModel.WeekdayBars[1].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[1].TooltipText, Mode=OneWay}" />
-                                    <Border Grid.Column="2" Height="{x:Bind ViewModel.WeekdayBars[2].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[2].TooltipText, Mode=OneWay}" />
-                                    <Border Grid.Column="3" Height="{x:Bind ViewModel.WeekdayBars[3].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[3].TooltipText, Mode=OneWay}" />
-                                    <Border Grid.Column="4" Height="{x:Bind ViewModel.WeekdayBars[4].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[4].TooltipText, Mode=OneWay}" />
-                                    <Border Grid.Column="5" Height="{x:Bind ViewModel.WeekdayBars[5].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[5].TooltipText, Mode=OneWay}" />
-                                    <Border Grid.Column="6" Height="{x:Bind ViewModel.WeekdayBars[6].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[6].TooltipText, Mode=OneWay}" />
+                                <Grid Grid.Column="1">
+                                    <Border Height="1"
+                                        VerticalAlignment="Center"
+                                        Background="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                        Opacity="0.25" />
+
+                                    <Border Width="1"
+                                        HorizontalAlignment="Left"
+                                        Background="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                        Opacity="0.65" />
+                                    <Border Height="1"
+                                        VerticalAlignment="Bottom"
+                                        Background="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                        Opacity="0.65" />
+
+                                    <Grid ColumnSpacing="10" Margin="10,0,6,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Border Grid.Column="0" Height="{x:Bind ViewModel.WeekdayBars[0].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[0].TooltipText, Mode=OneWay}" />
+                                        <Border Grid.Column="1" Height="{x:Bind ViewModel.WeekdayBars[1].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[1].TooltipText, Mode=OneWay}" />
+                                        <Border Grid.Column="2" Height="{x:Bind ViewModel.WeekdayBars[2].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[2].TooltipText, Mode=OneWay}" />
+                                        <Border Grid.Column="3" Height="{x:Bind ViewModel.WeekdayBars[3].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[3].TooltipText, Mode=OneWay}" />
+                                        <Border Grid.Column="4" Height="{x:Bind ViewModel.WeekdayBars[4].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[4].TooltipText, Mode=OneWay}" />
+                                        <Border Grid.Column="5" Height="{x:Bind ViewModel.WeekdayBars[5].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[5].TooltipText, Mode=OneWay}" />
+                                        <Border Grid.Column="6" Height="{x:Bind ViewModel.WeekdayBars[6].BarHeight, Mode=OneWay}" VerticalAlignment="Bottom" CornerRadius="6,6,0,0" Background="{ThemeResource AccentFillColorDefaultBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.WeekdayBars[6].TooltipText, Mode=OneWay}" />
+                                    </Grid>
                                 </Grid>
                             </Grid>
+
+                            <Grid Grid.Row="3" Margin="74,0,6,0" ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Grid.Column="0" Text="Mon" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="Tue" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="Wed" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                                <TextBlock Grid.Column="3" Text="Thu" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                                <TextBlock Grid.Column="4" Text="Fri" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                                <TextBlock Grid.Column="5" Text="Sat" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                                <TextBlock Grid.Column="6" Text="Sun" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                            </Grid>
                         </Grid>
+                    </Border>
 
-                        <Grid Grid.Row="3" Margin="74,0,6,0" ColumnSpacing="10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
+                    <!-- Right: Session Insights Card -->
+                    <Border x:Name="SessionInsightsCard"
+                            Grid.Row="0"
+                            Grid.Column="1"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="18,16">
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="Session Insights" Style="{StaticResource BodyStrongTextBlockStyle}" />
 
-                            <TextBlock Grid.Column="0" Text="Mon" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="Tue" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Grid.Column="2" Text="Wed" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Grid.Column="3" Text="Thu" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Grid.Column="4" Text="Fri" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Grid.Column="5" Text="Sat" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Grid.Column="6" Text="Sun" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
-                        </Grid>
-                    </Grid>
-                </Border>
-
-                <!-- Right: Session Insights Card -->
-                <Border x:Name="SessionInsightsCard"
-                        Grid.Row="0"
-                        Grid.Column="1"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="18,16">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="Session Insights" Style="{StaticResource BodyStrongTextBlockStyle}" />
-
-                        <StackPanel Spacing="2">
-                            <TextBlock Text="{x:Bind ViewModel.AverageSessionFormatted, Mode=OneWay}"
-                                       Style="{StaticResource SubtitleTextBlockStyle}"
-                                       FontWeight="Bold" />
-                            <TextBlock Text="Average session"
-                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
-
-                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
-
-                        <StackPanel Spacing="2">
-                            <TextBlock Text="{x:Bind ViewModel.LongestSessionFormatted, Mode=OneWay}"
-                                       Style="{StaticResource SubtitleTextBlockStyle}"
-                                       FontWeight="Bold" />
-                            <TextBlock Text="Longest session"
-                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
-
-                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
-
-                        <StackPanel Spacing="2">
-                            <TextBlock Text="{x:Bind ViewModel.GamingStreakFormatted, Mode=OneWay}"
-                                       Style="{StaticResource SubtitleTextBlockStyle}"
-                                       FontWeight="Bold" />
-                            <TextBlock Text="Current gaming streak"
-                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
-            </Grid>
-
-            <!-- Rolling Last-Year Playtime Heatmap + Selected Day Breakdown -->
-            <Grid x:Name="HeatmapSplitGrid" ColumnSpacing="16" RowSpacing="16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="HeatmapLeftCol" Width="*" />
-                    <ColumnDefinition x:Name="HeatmapRightCol" Width="320" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-
-                <!-- Left: Heatmap Card -->
-                <Border x:Name="HeatmapCard"
-                        Grid.Row="0"
-                        Grid.Column="0"
-                        Height="242"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="20,16">
-                    <Grid RowSpacing="0">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-
-                        <Grid Grid.Row="0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="36" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-
-                            <StackPanel Grid.Column="0" Margin="0,25,0,0" Spacing="4" VerticalAlignment="Top">
-                                <TextBlock Height="17" />
-                                <TextBlock Text="Mon" Height="17" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                                <TextBlock Height="17" />
-                                <TextBlock Text="Wed" Height="17" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                                <TextBlock Height="17" />
-                                <TextBlock Text="Fri" Height="17" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                                <TextBlock Height="17" />
-                            </StackPanel>
-
-                            <ScrollViewer x:Name="HeatmapHorizontalScrollViewer"
-                                          Grid.Column="1"
-                                          HorizontalScrollBarVisibility="Hidden"
-                                          VerticalScrollBarVisibility="Disabled"
-                                          HorizontalScrollMode="Auto"
-                                          VerticalScrollMode="Disabled"
-                                          ViewChanged="OnHeatmapHorizontalViewChanged">
-                                <StackPanel HorizontalAlignment="Left" Spacing="10">
-
-                                    <ItemsRepeater HorizontalAlignment="Left"
-                                                   ItemsSource="{x:Bind ViewModel.HeatmapMonths, Mode=OneWay}">
-                                        <ItemsRepeater.Layout>
-                                            <StackLayout Orientation="Horizontal" Spacing="4" />
-                                        </ItemsRepeater.Layout>
-                                        <ItemsRepeater.ItemTemplate>
-                                            <DataTemplate x:DataType="x:String">
-                                                <TextBlock Text="{x:Bind}"
-                                                           MinWidth="17"
-                                                           FontSize="11"
-                                                           TextTrimming="None"
-                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                            </DataTemplate>
-                                        </ItemsRepeater.ItemTemplate>
-                                    </ItemsRepeater>
-
-                                    <ItemsRepeater HorizontalAlignment="Left"
-                                                   ItemsSource="{x:Bind ViewModel.HeatmapDays, Mode=OneWay}">
-                                        <ItemsRepeater.Layout>
-                                            <UniformGridLayout Orientation="Vertical"
-                                                               MaximumRowsOrColumns="7"
-                                                               MinRowSpacing="4"
-                                                               MinColumnSpacing="4" />
-                                        </ItemsRepeater.Layout>
-                                        <ItemsRepeater.ItemTemplate>
-                                            <DataTemplate x:DataType="viewmodels:HeatmapDayCell">
-                                                <Border Width="17"
-                                                        Height="17"
-                                                        CornerRadius="3"
-                                                        Background="{x:Bind FillBrush}"
-                                                        BorderBrush="{x:Bind SelectionBorderBrush, Mode=OneWay}"
-                                                        BorderThickness="1"
-                                                        Opacity="{x:Bind CellOpacity}"
-                                                        Tag="{x:Bind}"
-                                                        PointerEntered="OnHeatmapCellPointerEntered"
-                                                        Tapped="OnHeatmapCellTapped"
-                                                        ToolTipService.ToolTip="{x:Bind TooltipText}" />
-                                            </DataTemplate>
-                                        </ItemsRepeater.ItemTemplate>
-                                    </ItemsRepeater>
-
-                                </StackPanel>
-                            </ScrollViewer>
-                        </Grid>
-
-                        <ScrollBar x:Name="HeatmapHorizontalScrollBar"
-                                   Grid.Row="1"
-                                   Orientation="Horizontal"
-                                   Margin="36,8,0,0"
-                                   Scroll="OnHeatmapHorizontalScrollBarScroll" />
-
-                        <Grid Grid.Row="2" Margin="36,10,0,0" VerticalAlignment="Bottom">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-
-                            <TextBlock Grid.Column="0"
-                                       Text="Daily playtime intensity (past 12 months)"
-                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                       VerticalAlignment="Center"
-                                       TextTrimming="CharacterEllipsis" />
-
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="16,0,0,0">
-                                <TextBlock Text="100% transparent" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,0,2,0" VerticalAlignment="Center" />
-                                <Border Width="13" Height="13" CornerRadius="3" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{x:Bind ViewModel.HeatLevel1Brush, Mode=OneWay}" ToolTipService.ToolTip="Level 1: 100% transparent (0% accent)" />
-                                <Border Width="13" Height="13" CornerRadius="3" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{x:Bind ViewModel.HeatLevel2Brush, Mode=OneWay}" ToolTipService.ToolTip="Level 2: 75% transparent (25% accent)" />
-                                <Border Width="13" Height="13" CornerRadius="3" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{x:Bind ViewModel.HeatLevel3Brush, Mode=OneWay}" ToolTipService.ToolTip="Level 3: 50% transparent (50% accent)" />
-                                <Border Width="13" Height="13" CornerRadius="3" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{x:Bind ViewModel.HeatLevel4Brush, Mode=OneWay}" ToolTipService.ToolTip="Level 4: 25% transparent (75% accent)" />
-                                <Border Width="13" Height="13" CornerRadius="3" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{x:Bind ViewModel.HeatLevel5Brush, Mode=OneWay}" ToolTipService.ToolTip="Level 5: 0% transparent (100% accent)" />
-                                <TextBlock Text="0% transparent" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="2,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Grid>
-
-                    </Grid>
-                </Border>
-
-                <!-- Right: Selected / Inspected Day Games List -->
-                <Border x:Name="DayDetailsCard"
-                        Grid.Row="0"
-                        Grid.Column="1"
-                        Height="242"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="18,16">
-                    <Grid RowSpacing="12">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-
-                        <Grid Grid.Row="0" ColumnSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-
-                            <StackPanel Grid.Column="0" Spacing="2">
-                                <TextBlock Text="{x:Bind ViewModel.SelectedDayTitle, Mode=OneWay}"
-                                           Style="{StaticResource BodyStrongTextBlockStyle}"
-                                           TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{x:Bind ViewModel.SelectedDaySubtitle, Mode=OneWay}"
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{x:Bind ViewModel.AverageSessionFormatted, Mode=OneWay}"
+                                           Style="{StaticResource SubtitleTextBlockStyle}"
+                                           FontWeight="Bold" />
+                                <TextBlock Text="Average session"
                                            Style="{StaticResource CaptionTextBlockStyle}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
 
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <Button Content="Today"
-                                        Click="OnResetToTodayClicked"
-                                        Visibility="{x:Bind ViewModel.ShowTodayButton, Mode=OneWay}"
-                                        Padding="8,3"
-                                        FontSize="11" />
+                            <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
 
-                                <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                        CornerRadius="6"
-                                        Padding="8,4">
-                                    <TextBlock Text="{x:Bind ViewModel.SelectedDayTotalFormatted, Mode=OneWay}"
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{x:Bind ViewModel.LongestSessionFormatted, Mode=OneWay}"
+                                           Style="{StaticResource SubtitleTextBlockStyle}"
+                                           FontWeight="Bold" />
+                                <TextBlock Text="Longest session"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+
+                            <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{x:Bind ViewModel.GamingStreakFormatted, Mode=OneWay}"
+                                           Style="{StaticResource SubtitleTextBlockStyle}"
+                                           FontWeight="Bold" />
+                                <TextBlock Text="Current gaming streak"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Rolling Last-Year Playtime Heatmap + Selected Day Breakdown -->
+                <Grid x:Name="HeatmapSplitGrid" ColumnSpacing="16" RowSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="HeatmapLeftCol" Width="*" />
+                        <ColumnDefinition x:Name="HeatmapRightCol" Width="320" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Left: Heatmap Card -->
+                    <Border x:Name="HeatmapCard"
+                            Grid.Row="0"
+                            Grid.Column="0"
+                            Height="242"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="20,16">
+                        <Grid RowSpacing="0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <Grid Grid.Row="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="36" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" Margin="0,25,0,0" Spacing="4" VerticalAlignment="Top">
+                                    <TextBlock Height="17" />
+                                    <TextBlock Text="Mon" Height="17" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Height="17" />
+                                    <TextBlock Text="Wed" Height="17" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Height="17" />
+                                    <TextBlock Text="Fri" Height="17" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Height="17" />
+                                </StackPanel>
+
+                                <ScrollViewer x:Name="HeatmapHorizontalScrollViewer"
+                                              Grid.Column="1"
+                                              HorizontalScrollBarVisibility="Hidden"
+                                              VerticalScrollBarVisibility="Disabled"
+                                              HorizontalScrollMode="Auto"
+                                              VerticalScrollMode="Disabled"
+                                              ViewChanged="OnHeatmapHorizontalViewChanged">
+                                    <StackPanel HorizontalAlignment="Left" Spacing="10">
+
+                                        <ItemsRepeater HorizontalAlignment="Left"
+                                                       ItemsSource="{x:Bind ViewModel.HeatmapMonths, Mode=OneWay}">
+                                            <ItemsRepeater.Layout>
+                                                <StackLayout Orientation="Horizontal" Spacing="4" />
+                                            </ItemsRepeater.Layout>
+                                            <ItemsRepeater.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <TextBlock Text="{x:Bind}"
+                                                               MinWidth="17"
+                                                               FontSize="11"
+                                                               TextTrimming="None"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                </DataTemplate>
+                                            </ItemsRepeater.ItemTemplate>
+                                        </ItemsRepeater>
+
+                                        <ItemsRepeater HorizontalAlignment="Left"
+                                                       ItemsSource="{x:Bind ViewModel.HeatmapDays, Mode=OneWay}">
+                                            <ItemsRepeater.Layout>
+                                                <UniformGridLayout Orientation="Vertical"
+                                                                   MaximumRowsOrColumns="7"
+                                                                   MinRowSpacing="4"
+                                                                   MinColumnSpacing="4" />
+                                            </ItemsRepeater.Layout>
+                                            <ItemsRepeater.ItemTemplate>
+                                                <DataTemplate x:DataType="viewmodels:HeatmapDayCell">
+                                                    <Border Width="17"
+                                                            Height="17"
+                                                            CornerRadius="3"
+                                                            Background="{x:Bind FillBrush}"
+                                                            BorderBrush="{x:Bind SelectionBorderBrush, Mode=OneWay}"
+                                                            BorderThickness="1"
+                                                            Opacity="{x:Bind CellOpacity}"
+                                                            Tag="{x:Bind}"
+                                                            PointerEntered="OnHeatmapCellPointerEntered"
+                                                            Tapped="OnHeatmapCellTapped"
+                                                            ToolTipService.ToolTip="{x:Bind TooltipText}" />
+                                                </DataTemplate>
+                                            </ItemsRepeater.ItemTemplate>
+                                        </ItemsRepeater>
+
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Grid>
+
+                            <ScrollBar x:Name="HeatmapHorizontalScrollBar"
+                                       Grid.Row="1"
+                                       Orientation="Horizontal"
+                                       Margin="36,8,0,0"
+                                       Scroll="OnHeatmapHorizontalScrollBarScroll" />
+
+                            <Grid Grid.Row="2" Margin="36,10,0,0" VerticalAlignment="Bottom">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Grid.Column="0"
+                                           Text="Daily playtime intensity (past 12 months)"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" />
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="16,0,0,0">
+                                    <TextBlock Text="100% transparent" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,0,2,0" VerticalAlignment="Center" />
+                                    <Border Width="13" Height="13" CornerRadius="3" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{x:Bind ViewModel.HeatLevel1Brush, Mode=OneWay}" ToolTipService.ToolTip="Level 1: 100% transparent (0% accent)" />
+                                    <Border Width="13" Height="13" CornerRadius="3" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{x:Bind ViewModel.HeatLevel2Brush, Mode=OneWay}" ToolTipService.ToolTip="Level 2: 75% transparent (25% accent)" />
+                                    <Border Width="13" Height="13" CornerRadius="3" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{x:Bind ViewModel.HeatLevel3Brush, Mode=OneWay}" ToolTipService.ToolTip="Level 3: 50% transparent (50% accent)" />
+                                    <Border Width="13" Height="13" CornerRadius="3" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{x:Bind ViewModel.HeatLevel4Brush, Mode=OneWay}" ToolTipService.ToolTip="Level 4: 25% transparent (75% accent)" />
+                                    <Border Width="13" Height="13" CornerRadius="3" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{x:Bind ViewModel.HeatLevel5Brush, Mode=OneWay}" ToolTipService.ToolTip="Level 5: 0% transparent (100% accent)" />
+                                    <TextBlock Text="0% transparent" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="2,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+
+                        </Grid>
+                    </Border>
+
+                    <!-- Right: Selected / Inspected Day Games List -->
+                    <Border x:Name="DayDetailsCard"
+                            Grid.Row="0"
+                            Grid.Column="1"
+                            Height="242"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="18,16">
+                        <Grid RowSpacing="12">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <Grid Grid.Row="0" ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="{x:Bind ViewModel.SelectedDayTitle, Mode=OneWay}"
+                                               Style="{StaticResource BodyStrongTextBlockStyle}"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{x:Bind ViewModel.SelectedDaySubtitle, Mode=OneWay}"
                                                Style="{StaticResource CaptionTextBlockStyle}"
-                                               FontWeight="SemiBold" />
-                                </Border>
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <Button Content="Today"
+                                            Click="OnResetToTodayClicked"
+                                            Visibility="{x:Bind ViewModel.ShowTodayButton, Mode=OneWay}"
+                                            Padding="8,3"
+                                            FontSize="11" />
+
+                                    <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                            CornerRadius="6"
+                                            Padding="8,4">
+                                        <TextBlock Text="{x:Bind ViewModel.SelectedDayTotalFormatted, Mode=OneWay}"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   FontWeight="SemiBold" />
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+
+                            <ScrollViewer Grid.Row="1"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled">
+                                <ItemsRepeater ItemsSource="{x:Bind ViewModel.SelectedDayGames, Mode=OneWay}">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout Spacing="8" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="viewmodels:DayGamePlayItem">
+                                            <Grid Padding="10,8"
+                                                  CornerRadius="6"
+                                                  Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                                  ColumnSpacing="10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Grid Grid.Column="0"
+                                                      Width="28"
+                                                      Height="28"
+                                                      CornerRadius="5"
+                                                      Background="{ThemeResource LayerOnAcrylicFillColorDefaultBrush}">
+                                                    <FontIcon Glyph="&#xE7FC;" FontSize="13" Opacity="0.5" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    <Image Source="{x:Bind IconUrl, Converter={StaticResource StringToImageConverter}}" Stretch="UniformToFill" />
+                                                </Grid>
+
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{x:Bind Title}"
+                                                           VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Style="{StaticResource BodyTextBlockStyle}" />
+
+                                                <TextBlock Grid.Column="2"
+                                                           Text="{x:Bind PlaytimeFormatted}"
+                                                           VerticalAlignment="Center"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                            </ScrollViewer>
+
+                            <StackPanel Grid.Row="1"
+                                        Visibility="{x:Bind ViewModel.IsSelectedDayEmpty, Mode=OneWay}"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Spacing="6"
+                                        Padding="0,8">
+                                <FontIcon Glyph="&#xE787;"
+                                          FontSize="22"
+                                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                          Opacity="0.6"
+                                          HorizontalAlignment="Center" />
+                                <TextBlock Text="No playtime recorded"
+                                           Style="{StaticResource BodyStrongTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           HorizontalAlignment="Center" />
+                                <TextBlock Text="Hover or click any square on the heatmap to inspect that day."
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                           TextWrapping="Wrap"
+                                           TextAlignment="Center" />
                             </StackPanel>
                         </Grid>
+                    </Border>
+                </Grid>
 
-                        <ScrollViewer Grid.Row="1"
-                                      VerticalScrollBarVisibility="Auto"
-                                      HorizontalScrollBarVisibility="Disabled">
-                            <ItemsRepeater ItemsSource="{x:Bind ViewModel.SelectedDayGames, Mode=OneWay}">
+                <!-- Playtime Leaderboard (with Share Bars) + Recent Sessions -->
+                <Grid x:Name="LeaderboardRecentGrid" ColumnSpacing="16" RowSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="LeaderboardCol" Width="*" />
+                        <ColumnDefinition x:Name="RecentSessionsCol" Width="320" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Left: Playtime Leaderboard Card -->
+                    <Border x:Name="LeaderboardCard"
+                            Grid.Row="0"
+                            Grid.Column="0"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="20,18">
+                        <StackPanel Spacing="14">
+                            <TextBlock Text="Playtime Leaderboard" Style="{StaticResource BodyStrongTextBlockStyle}" />
+
+                            <ItemsRepeater x:Name="LeaderboardRepeater"
+                                           ItemsSource="{x:Bind ViewModel.TopPlayedGames, Mode=OneWay}"
+                                           ElementPrepared="OnLeaderboardElementPrepared">
+                                <ItemsRepeater.Layout>
+                                    <StackLayout Spacing="14" />
+                                </ItemsRepeater.Layout>
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="viewmodels:GamePlayStatItem">
+                                        <Grid RowSpacing="8">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+
+                                            <Grid Grid.Row="0" ColumnSpacing="12">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Grid Grid.Column="0" Width="36" Height="36" CornerRadius="6" Background="{ThemeResource LayerOnAcrylicFillColorDefaultBrush}">
+                                                    <FontIcon Glyph="&#xE7FC;" FontSize="16" Opacity="0.5" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    <Image Source="{x:Bind IconUrl, Converter={StaticResource StringToImageConverter}}" Stretch="UniformToFill" />
+                                                </Grid>
+
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                                    <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{x:Bind MetaSummaryFormatted}"
+                                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                </StackPanel>
+
+                                                <TextBlock Grid.Column="2"
+                                                           Text="{x:Bind TotalHoursFormatted}"
+                                                           FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
+
+                                            <Grid Grid.Row="1"
+                                                  Height="5"
+                                                  CornerRadius="3"
+                                                  Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                                  Tag="{x:Bind}"
+                                                  Loaded="OnShareBarTrackLoaded"
+                                                  SizeChanged="OnShareBarTrackSizeChanged">
+                                                <Border HorizontalAlignment="Left"
+                                                        Height="5"
+                                                        CornerRadius="3"
+                                                        Background="{ThemeResource AccentFillColorDefaultBrush}" />
+                                            </Grid>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Right: Recent Sessions Card -->
+                    <Border x:Name="RecentSessionsCard"
+                            Grid.Row="0"
+                            Grid.Column="1"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="18,16">
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="Recent Sessions" Style="{StaticResource BodyStrongTextBlockStyle}" />
+
+                            <ItemsRepeater ItemsSource="{x:Bind ViewModel.RecentSessions, Mode=OneWay}">
                                 <ItemsRepeater.Layout>
                                     <StackLayout Spacing="8" />
                                 </ItemsRepeater.Layout>
                                 <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate x:DataType="viewmodels:DayGamePlayItem">
+                                    <DataTemplate x:DataType="viewmodels:RecentSessionItem">
                                         <Grid Padding="10,8"
-                                              CornerRadius="6"
+                                              CornerRadius="8"
                                               Background="{ThemeResource SubtleFillColorSecondaryBrush}"
                                               ColumnSpacing="10">
                                             <Grid.ColumnDefinitions>
@@ -486,23 +656,23 @@
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
 
-                                            <Grid Grid.Column="0"
-                                                  Width="28"
-                                                  Height="28"
-                                                  CornerRadius="5"
-                                                  Background="{ThemeResource LayerOnAcrylicFillColorDefaultBrush}">
+                                            <Grid Grid.Column="0" Width="28" Height="28" CornerRadius="5" Background="{ThemeResource LayerOnAcrylicFillColorDefaultBrush}">
                                                 <FontIcon Glyph="&#xE7FC;" FontSize="13" Opacity="0.5" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                 <Image Source="{x:Bind IconUrl, Converter={StaticResource StringToImageConverter}}" Stretch="UniformToFill" />
                                             </Grid>
 
-                                            <TextBlock Grid.Column="1"
-                                                       Text="{x:Bind Title}"
-                                                       VerticalAlignment="Center"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       Style="{StaticResource BodyTextBlockStyle}" />
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                                <TextBlock Text="{x:Bind GameTitle}"
+                                                           Style="{StaticResource BodyTextBlockStyle}"
+                                                           FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{x:Bind WhenFormatted}"
+                                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </StackPanel>
 
                                             <TextBlock Grid.Column="2"
-                                                       Text="{x:Bind PlaytimeFormatted}"
+                                                       Text="{x:Bind DurationFormatted}"
                                                        VerticalAlignment="Center"
                                                        FontWeight="SemiBold"
                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -510,168 +680,11 @@
                                     </DataTemplate>
                                 </ItemsRepeater.ItemTemplate>
                             </ItemsRepeater>
-                        </ScrollViewer>
-
-                        <StackPanel Grid.Row="1"
-                                    Visibility="{x:Bind ViewModel.IsSelectedDayEmpty, Mode=OneWay}"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Center"
-                                    Spacing="6"
-                                    Padding="0,8">
-                            <FontIcon Glyph="&#xE787;"
-                                      FontSize="22"
-                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                      Opacity="0.6"
-                                      HorizontalAlignment="Center" />
-                            <TextBlock Text="No playtime recorded"
-                                       Style="{StaticResource BodyStrongTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                       HorizontalAlignment="Center" />
-                            <TextBlock Text="Hover or click any square on the heatmap to inspect that day."
-                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                       TextWrapping="Wrap"
-                                       TextAlignment="Center" />
                         </StackPanel>
-                    </Grid>
-                </Border>
-            </Grid>
+                    </Border>
+                </Grid>
 
-            <!-- Playtime Leaderboard (with Share Bars) + Recent Sessions -->
-            <Grid x:Name="LeaderboardRecentGrid" ColumnSpacing="16" RowSpacing="16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="LeaderboardCol" Width="*" />
-                    <ColumnDefinition x:Name="RecentSessionsCol" Width="320" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-
-                <!-- Left: Playtime Leaderboard Card -->
-                <Border x:Name="LeaderboardCard"
-                        Grid.Row="0"
-                        Grid.Column="0"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="20,18">
-                    <StackPanel Spacing="14">
-                        <TextBlock Text="Playtime Leaderboard" Style="{StaticResource BodyStrongTextBlockStyle}" />
-
-                        <ItemsRepeater ItemsSource="{x:Bind ViewModel.TopPlayedGames, Mode=OneWay}">
-                            <ItemsRepeater.Layout>
-                                <StackLayout Spacing="14" />
-                            </ItemsRepeater.Layout>
-                            <ItemsRepeater.ItemTemplate>
-                                <DataTemplate x:DataType="viewmodels:GamePlayStatItem">
-                                    <Grid RowSpacing="8">
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                        </Grid.RowDefinitions>
-
-                                        <Grid Grid.Row="0" ColumnSpacing="12">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-
-                                            <Grid Grid.Column="0" Width="36" Height="36" CornerRadius="6" Background="{ThemeResource LayerOnAcrylicFillColorDefaultBrush}">
-                                                <FontIcon Glyph="&#xE7FC;" FontSize="16" Opacity="0.5" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                <Image Source="{x:Bind IconUrl, Converter={StaticResource StringToImageConverter}}" Stretch="UniformToFill" />
-                                            </Grid>
-
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                                <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{x:Bind MetaSummaryFormatted}"
-                                                           Style="{StaticResource CaptionTextBlockStyle}"
-                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                            </StackPanel>
-
-                                            <TextBlock Grid.Column="2"
-                                                       Text="{x:Bind TotalHoursFormatted}"
-                                                       FontWeight="SemiBold"
-                                                       VerticalAlignment="Center" />
-                                        </Grid>
-
-                                        <Grid Grid.Row="1"
-                                              Height="5"
-                                              CornerRadius="3"
-                                              Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                              Tag="{x:Bind}"
-                                              Loaded="OnShareBarTrackLoaded"
-                                              SizeChanged="OnShareBarTrackSizeChanged">
-                                            <Border HorizontalAlignment="Left"
-                                                    Height="5"
-                                                    CornerRadius="3"
-                                                    Background="{ThemeResource AccentFillColorDefaultBrush}" />
-                                        </Grid>
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsRepeater.ItemTemplate>
-                        </ItemsRepeater>
-                    </StackPanel>
-                </Border>
-
-                <!-- Right: Recent Sessions Card -->
-                <Border x:Name="RecentSessionsCard"
-                        Grid.Row="0"
-                        Grid.Column="1"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="18,16">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="Recent Sessions" Style="{StaticResource BodyStrongTextBlockStyle}" />
-
-                        <ItemsRepeater ItemsSource="{x:Bind ViewModel.RecentSessions, Mode=OneWay}">
-                            <ItemsRepeater.Layout>
-                                <StackLayout Spacing="8" />
-                            </ItemsRepeater.Layout>
-                            <ItemsRepeater.ItemTemplate>
-                                <DataTemplate x:DataType="viewmodels:RecentSessionItem">
-                                    <Grid Padding="10,8"
-                                          CornerRadius="8"
-                                          Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                          ColumnSpacing="10">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <Grid Grid.Column="0" Width="28" Height="28" CornerRadius="5" Background="{ThemeResource LayerOnAcrylicFillColorDefaultBrush}">
-                                            <FontIcon Glyph="&#xE7FC;" FontSize="13" Opacity="0.5" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            <Image Source="{x:Bind IconUrl, Converter={StaticResource StringToImageConverter}}" Stretch="UniformToFill" />
-                                        </Grid>
-
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                            <TextBlock Text="{x:Bind GameTitle}"
-                                                       Style="{StaticResource BodyTextBlockStyle}"
-                                                       FontWeight="SemiBold"
-                                                       TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{x:Bind WhenFormatted}"
-                                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        </StackPanel>
-
-                                        <TextBlock Grid.Column="2"
-                                                   Text="{x:Bind DurationFormatted}"
-                                                   VerticalAlignment="Center"
-                                                   FontWeight="SemiBold"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsRepeater.ItemTemplate>
-                        </ItemsRepeater>
-                    </StackPanel>
-                </Border>
-            </Grid>
-
-        </StackPanel>
-    </ScrollViewer>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
 </Page>

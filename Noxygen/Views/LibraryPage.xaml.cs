@@ -23,7 +23,7 @@ public sealed partial class LibraryPage : Page
     private const double ScrollbarGutter = 12.0;
     private const int MaxColumns = 4;
 
-    private double _currentSlotWidth = 376.0;
+    private double _currentSlotWidth = 0;
 
     public LibraryViewModel ViewModel { get; } = new();
 
@@ -33,17 +33,32 @@ public sealed partial class LibraryPage : Page
         this.DataContext = ViewModel;
         this.Loaded += LibraryPage_Loaded;
         this.Unloaded += LibraryPage_Unloaded;
+        this.LayoutUpdated += LibraryPage_LayoutUpdated;
     }
 
     private void LibraryPage_Loaded(object sender, RoutedEventArgs e)
     {
         LibraryViewModel.GamesCacheUpdated -= OnGamesCacheUpdatedAsync;
         LibraryViewModel.GamesCacheUpdated += OnGamesCacheUpdatedAsync;
+
+        if (GamesGridView.ActualWidth > 0)
+        {
+            UpdateCardWidths(GamesGridView.ActualWidth - (GamesGridView.Padding.Left + GamesGridView.Padding.Right) - ScrollbarGutter);
+        }
     }
 
     private void LibraryPage_Unloaded(object sender, RoutedEventArgs e)
     {
         LibraryViewModel.GamesCacheUpdated -= OnGamesCacheUpdatedAsync;
+    }
+
+    private void LibraryPage_LayoutUpdated(object? sender, object e)
+    {
+        if (GamesGridView != null && GamesGridView.ActualWidth > 0 && _currentSlotWidth
+<= 0)
+        {
+            UpdateCardWidths(GamesGridView.ActualWidth - (GamesGridView.Padding.Left + GamesGridView.Padding.Right) - ScrollbarGutter);
+        }
     }
 
     private Task OnGamesCacheUpdatedAsync()
@@ -76,7 +91,17 @@ public sealed partial class LibraryPage : Page
     public async Task RefreshFromCacheAsync()
     {
         await ViewModel.InitializeAsync();
-        UpdateCardWidths(GetAvailableGridWidth());
+
+        if (DispatcherQueue != null)
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (GamesGridView.ActualWidth > 0)
+                {
+                    UpdateCardWidths(GamesGridView.ActualWidth - (GamesGridView.Padding.Left + GamesGridView.Padding.Right) - ScrollbarGutter);
+                }
+            });
+        }
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -89,7 +114,8 @@ public sealed partial class LibraryPage : Page
     {
         if (e.NewSize.Width > 0)
         {
-            UpdateCardWidths(GetAvailableGridWidth(e.NewSize.Width));
+            double innerWidth = e.NewSize.Width - (GamesGridView.Padding.Left + GamesGridView.Padding.Right) - ScrollbarGutter;
+            UpdateCardWidths(innerWidth);
         }
     }
 
@@ -101,39 +127,21 @@ public sealed partial class LibraryPage : Page
         }
     }
 
-    private double GetAvailableGridWidth(double fallbackWidth = 0)
+    private void UpdateCardWidths(double gridWidth)
     {
-        if (GamesGridView != null)
-        {
-            var scrollViewer = FindChild<ScrollViewer>(GamesGridView);
-            if (scrollViewer != null && scrollViewer.ViewportWidth > 0)
-            {
-                return Math.Max(200.0, scrollViewer.ViewportWidth);
-            }
+        if (gridWidth <= 0 || GamesGridView == null) return;
 
-            if (GamesGridView.ActualWidth > 0)
-            {
-                return Math.Max(200.0, GamesGridView.ActualWidth - ScrollbarGutter);
-            }
-        }
-
-        return Math.Max(200.0, fallbackWidth - ScrollbarGutter);
-    }
-
-    private void UpdateCardWidths(double usableWidth)
-    {
-        if (usableWidth <= 0 || GamesGridView == null) return;
+        double horizontalPadding = GamesGridView.Padding.Left + GamesGridView.Padding.Right;
+        double usableWidth = Math.Max(MinCardWidth, gridWidth - horizontalPadding);
 
         int columns = (int)Math.Floor((usableWidth + CardGap) / (MinCardWidth + CardGap));
         columns = Math.Clamp(columns, 1, MaxColumns);
 
-        // Full slot width includes card width + right CardGap (16px)
-        double slotWidth = Math.Floor(usableWidth / columns);
-        double cardWidth = Math.Max(MinCardWidth - CardGap, slotWidth - CardGap);
-        slotWidth = cardWidth + CardGap;
+        double cardWidth = Math.Floor((usableWidth - (CardGap * (columns - 1))) / columns);
+        cardWidth = Math.Max(MinCardWidth, cardWidth);
+        double slotWidth = cardWidth + CardGap;
 
-        if (Math.Abs(cardWidth - _currentSlotWidth) < 0.5) return;
-        _currentSlotWidth = cardWidth;
+        _currentSlotWidth = slotWidth;
 
         if (GamesGridView.ItemsPanelRoot is ItemsWrapGrid wrapGrid)
         {
@@ -151,34 +159,15 @@ public sealed partial class LibraryPage : Page
 
     private void ApplySlotWidth(GridViewItem container)
     {
-        container.Width = _currentSlotWidth;
+        if (_currentSlotWidth <= CardGap) return;
+
+        container.Width = _currentSlotWidth - CardGap;
 
         if (container.ContentTemplateRoot is FrameworkElement root)
         {
             root.ClearValue(FrameworkElement.WidthProperty);
             root.HorizontalAlignment = HorizontalAlignment.Stretch;
         }
-    }
-
-    private static T? FindChild<T>(DependencyObject parent) where T : DependencyObject
-    {
-        int count = VisualTreeHelper.GetChildrenCount(parent);
-        for (int i = 0; i < count; i++)
-        {
-            var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is T typedChild)
-            {
-                return typedChild;
-            }
-
-            var nested = FindChild<T>(child);
-            if (nested != null)
-            {
-                return nested;
-            }
-        }
-
-        return null;
     }
 
     private async void ContextEditGame_Click(object sender, RoutedEventArgs e)

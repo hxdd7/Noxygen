@@ -11,7 +11,6 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Windows.ApplicationModel;
 using Windows.Storage;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
@@ -24,14 +23,11 @@ public partial class SettingsViewModel : ObservableObject
     private const string JumpListModeKey = "JumpListDisplayMode";
     private const string MinimizeOnGameLaunchKey = "MinimizeAppOnGameLaunch";
     private const string MinimizeToTrayOnCloseKey = "MinimizeAppToTrayOnClose";
-    private const string StartupModeKey = "OpenOnLoginMode"; // 0 = No, 1 = Yes, 2 = Minimized
-    private const string StartupTaskId = "NoxygenStartupTask";
 
     private readonly LauncherDataService _launcherService = new();
     private readonly PlaytimeTrackerService _playtimeTrackerService = new();
     private readonly GameDataService _gameDataService = new();
     private readonly SteamMetadataService _steamMetadataService = new();
-    private bool _isInitializing;
 
     [ObservableProperty]
     private int _selectedThemeIndex;
@@ -45,64 +41,27 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _minimizeToTrayOnClose;
 
-    [ObservableProperty]
-    private int _startupModeIndex; // 0 = No, 1 = Yes, 2 = Minimized
-
     public SettingsViewModel()
     {
-        _isInitializing = true;
         var localSettings = ApplicationData.Current.LocalSettings;
 
-        if (localSettings.Values.TryGetValue(SelectedThemeKey, out var savedTheme))
-        {
-            _selectedThemeIndex = (int)savedTheme;
-        }
-        else
-        {
-            _selectedThemeIndex = 0;
-        }
+        _selectedThemeIndex = localSettings.Values.TryGetValue(SelectedThemeKey, out var savedTheme)
+            ? (int)savedTheme
+            : 0;
 
-        if (localSettings.Values.TryGetValue(JumpListModeKey, out var savedJumpListMode))
-        {
-            _jumpListModeIndex = (int)savedJumpListMode;
-        }
-        else
-        {
-            _jumpListModeIndex = 0;
-        }
+        _jumpListModeIndex = localSettings.Values.TryGetValue(JumpListModeKey, out var savedJumpListMode)
+            ? (int)savedJumpListMode
+            : 0;
 
-        if (localSettings.Values.TryGetValue(MinimizeOnGameLaunchKey, out var savedMinimizeOnLaunch) &&
-            savedMinimizeOnLaunch is bool minimizeBool)
-        {
-            _minimizeOnGameLaunch = minimizeBool;
-        }
-        else
-        {
-            _minimizeOnGameLaunch = true;
-        }
+        _minimizeOnGameLaunch = localSettings.Values.TryGetValue(MinimizeOnGameLaunchKey, out var savedMinimizeOnLaunch) &&
+                                savedMinimizeOnLaunch is bool minimizeBool
+            ? minimizeBool
+            : true;
 
-        if (localSettings.Values.TryGetValue(MinimizeToTrayOnCloseKey, out var savedMinimizeOnClose) &&
-            savedMinimizeOnClose is bool minimizeCloseBool)
-        {
-            _minimizeToTrayOnClose = minimizeCloseBool;
-        }
-        else
-        {
-            _minimizeToTrayOnClose = false;
-        }
-
-        if (localSettings.Values.TryGetValue(StartupModeKey, out var savedStartupMode) &&
-            savedStartupMode is int startupModeVal &&
-            startupModeVal is >= 0 and <= 2)
-        {
-            _startupModeIndex = startupModeVal;
-        }
-        else
-        {
-            _startupModeIndex = 0;
-        }
-
-        _isInitializing = false;
+        _minimizeToTrayOnClose = localSettings.Values.TryGetValue(MinimizeToTrayOnCloseKey, out var savedMinimizeOnClose) &&
+                                 savedMinimizeOnClose is bool minimizeCloseBool
+            ? minimizeCloseBool
+            : false;
     }
 
     partial void OnSelectedThemeIndexChanged(int value)
@@ -143,49 +102,6 @@ public partial class SettingsViewModel : ObservableObject
         ApplicationData.Current.LocalSettings.Values[MinimizeToTrayOnCloseKey] = value;
     }
 
-    partial void OnStartupModeIndexChanged(int value)
-    {
-        ApplicationData.Current.LocalSettings.Values[StartupModeKey] = value;
-
-        if (_isInitializing) return;
-
-        _ = ApplyStartupTaskAsync(value);
-    }
-
-    private static async Task ApplyStartupTaskAsync(int mode)
-    {
-        try
-        {
-            var task = await StartupTask.GetAsync(StartupTaskId);
-            if (task == null) return;
-
-            if (mode == 0)
-            {
-                task.Disable();
-            }
-            else
-            {
-                if (task.State == StartupTaskState.DisabledByUser)
-                {
-                    await ShowMessageDialogAsync(
-                        "Startup Disabled in Windows",
-                        "Noxygen is currently disabled in Windows Startup settings. Open Task Manager > Startup apps (or Windows Settings > Apps > Startup) and enable Noxygen there.");
-                    return;
-                }
-
-                if (task.State != StartupTaskState.Enabled &&
-                    task.State != StartupTaskState.EnabledByPolicy)
-                {
-                    await task.RequestEnableAsync();
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"[StartupTask Error]: {ex.Message}");
-        }
-    }
-
     public static bool ShouldMinimizeOnGameLaunch()
     {
         if (ApplicationData.Current.LocalSettings.Values.TryGetValue(MinimizeOnGameLaunchKey, out var saved) &&
@@ -206,18 +122,6 @@ public partial class SettingsViewModel : ObservableObject
         }
 
         return false;
-    }
-
-    public static int GetStartupMode()
-    {
-        if (ApplicationData.Current.LocalSettings.Values.TryGetValue(StartupModeKey, out var saved) &&
-            saved is int value &&
-            value is >= 0 and <= 2)
-        {
-            return value;
-        }
-
-        return 0;
     }
 
     public static void ApplyTheme(int themeIndex)

@@ -366,10 +366,8 @@ public partial class MainWindow : Window
     private void ApplySavedTheme(FrameworkElement rootElement)
     {
         var localSettings = ApplicationData.Current.LocalSettings;
-        if (localSettings.Values.TryGetValue("AppSelectedTheme", out var savedTheme))
+        if (localSettings.Values.TryGetValue("AppSelectedTheme", out var savedTheme) && savedTheme is int themeIndex)
         {
-            int themeIndex = (int)savedTheme;
-
             rootElement.RequestedTheme = themeIndex switch
             {
                 1 => ElementTheme.Light,

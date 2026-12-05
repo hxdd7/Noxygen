@@ -76,9 +76,6 @@ public partial class App : Application
         // Listen for Jump List and taskbar/Start menu activations while Noxygen is already running
         mainInstance.Activated += OnAppInstanceActivated;
 
-        var currentActivatedArgs = AppInstance.GetCurrent().GetActivatedEventArgs();
-        bool isStartupTaskLaunch = currentActivatedArgs.Kind == ExtendedActivationKind.StartupTask;
-
         // 2. Extract Jump List arguments on cold start
         string? gameToLaunch = ExtractGameTitleFromArgs(args.Arguments)
                                ?? ExtractGameTitleFromArgs(Environment.GetCommandLineArgs());
@@ -92,8 +89,7 @@ public partial class App : Application
         }
 
         bool startMinimized = HasMinimizedArg(args.Arguments)
-                              || HasMinimizedArg(Environment.GetCommandLineArgs())
-                              || (isStartupTaskLaunch && SettingsViewModel.GetStartupMode() == 2);
+                              || HasMinimizedArg(Environment.GetCommandLineArgs());
 
         // 4. NORMAL START: Initialize MainWindow
         MainWindow = new MainWindow();
@@ -763,9 +759,8 @@ public partial class App : Application
     private void ApplyThemeOnStartup()
     {
         var localSettings = ApplicationData.Current.LocalSettings;
-        if (localSettings.Values.TryGetValue("AppSelectedTheme", out var savedTheme))
+        if (localSettings.Values.TryGetValue("AppSelectedTheme", out var savedTheme) && savedTheme is int themeIndex)
         {
-            int themeIndex = (int)savedTheme;
             if (MainWindow?.Content is FrameworkElement rootElement)
             {
                 rootElement.RequestedTheme = themeIndex switch
