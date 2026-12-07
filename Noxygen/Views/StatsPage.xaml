@@ -50,7 +50,7 @@
 
         <!-- Scrollable Content -->
         <ScrollViewer Grid.Row="1" Padding="48,24,48,0">
-            <StackPanel Spacing="24">
+            <StackPanel Spacing="24" Padding="0,0,0,24">
 
                 <!-- Wide Layout: 4 Summary Cards Side-by-Side -->
                 <Grid x:Name="SummaryCardsWideGrid" ColumnSpacing="16">

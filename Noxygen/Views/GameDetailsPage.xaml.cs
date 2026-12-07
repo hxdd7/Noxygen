@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
+using Microsoft.Windows.AppLifecycle;
 using Noxygen.Models;
 using Noxygen.Services;
 using Noxygen.ViewModels;
@@ -16,7 +17,10 @@ using System.Linq;
 using System.Numerics;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Windows.ApplicationModel.Activation;
+using Windows.Storage;
 using Windows.UI;
+using WinRT.Interop;
 
 namespace Noxygen.Views;
 
@@ -157,6 +161,18 @@ public sealed partial class GameDetailsPage : Page
 
                 Process.Start(riotStartInfo);
             }
+            // 4c. Handle Rockstar Games Launch through Rockstar Games Launcher
+            else if (isRockstarLaunch)
+            {
+                var rockstarStartInfo = BuildRockstarLauncherStartInfo(game);
+                if (rockstarStartInfo == null)
+                {
+                    await ShowErrorDialogAsync("Rockstar Games Launcher Not Found", "Could not locate Launcher.exe to launch this game.");
+                    return;
+                }
+
+                Process.Start(rockstarStartInfo);
+            }
             // 5. Fallback to Direct Executable Execution
             else
             {
@@ -170,7 +186,7 @@ public sealed partial class GameDetailsPage : Page
                 {
                     FileName = game.ExecutablePath,
                     WorkingDirectory = Path.GetDirectoryName(game.ExecutablePath) ?? string.Empty,
-                    UseShellExecute = game.RunAsAdmin || isRockstarLaunch,
+                    UseShellExecute = game.RunAsAdmin,
                     Verb = game.RunAsAdmin ? "runas" : string.Empty
                 };
 
@@ -269,6 +285,58 @@ public sealed partial class GameDetailsPage : Page
                exeName.StartsWith("GTAVLauncher", StringComparison.OrdinalIgnoreCase) ||
                (!string.IsNullOrWhiteSpace(game.ExecutablePath) &&
                 game.ExecutablePath.Contains("Rockstar Games", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static ProcessStartInfo? BuildRockstarLauncherStartInfo(Game game)
+    {
+        string? launcherPath = null;
+
+        try
+        {
+            var launcherService = new LauncherDataService();
+            var launchers = launcherService.LoadLaunchersSync();
+            var rockstarLauncher = launchers?.FirstOrDefault(l =>
+                l != null &&
+                (l.Name?.Contains("Rockstar", StringComparison.OrdinalIgnoreCase) == true ||
+                 l.ExecutablePath?.Contains("Rockstar Games\\Launcher", StringComparison.OrdinalIgnoreCase) == true));
+
+            if (!string.IsNullOrWhiteSpace(rockstarLauncher?.ExecutablePath) && File.Exists(rockstarLauncher.ExecutablePath))
+            {
+                launcherPath = rockstarLauncher.ExecutablePath;
+            }
+        }
+        catch
+        {
+            // Fall through to standard paths
+        }
+
+        if (string.IsNullOrWhiteSpace(launcherPath))
+        {
+            string programFilesCandidate = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                "Rockstar Games", "Launcher", "Launcher.exe");
+
+            if (File.Exists(programFilesCandidate))
+            {
+                launcherPath = programFilesCandidate;
+            }
+            else if (File.Exists(@"C:\Program Files (x86)\Rockstar Games\Launcher\Launcher.exe"))
+            {
+                launcherPath = @"C:\Program Files (x86)\Rockstar Games\Launcher\Launcher.exe";
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(launcherPath) || !File.Exists(launcherPath))
+        {
+            return null;
+        }
+
+        return new ProcessStartInfo
+        {
+            FileName = launcherPath,
+            WorkingDirectory = Path.GetDirectoryName(launcherPath) ?? string.Empty,
+            UseShellExecute = true
+        };
     }
 
     private static string? ResolveEpicAppId(Game game)

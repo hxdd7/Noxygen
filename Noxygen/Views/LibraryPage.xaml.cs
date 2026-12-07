@@ -1,18 +1,24 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
+using Microsoft.Windows.AppLifecycle;
 using Noxygen.Models;
-using Noxygen.ViewModels;
 using Noxygen.Services;
+using Noxygen.ViewModels;
 using System;
-using System.IO;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Windows.ApplicationModel.Activation;
+using Windows.Storage;
+using WinRT.Interop;
 
 namespace Noxygen.Views;
 
@@ -23,7 +29,7 @@ public sealed partial class LibraryPage : Page
     private const double ScrollbarGutter = 12.0;
     private const int MaxColumns = 4;
 
-    private double _currentSlotWidth = 0;
+    private double _currentSlotWidth = 376.0;
 
     public LibraryViewModel ViewModel { get; } = new();
 
@@ -33,32 +39,17 @@ public sealed partial class LibraryPage : Page
         this.DataContext = ViewModel;
         this.Loaded += LibraryPage_Loaded;
         this.Unloaded += LibraryPage_Unloaded;
-        this.LayoutUpdated += LibraryPage_LayoutUpdated;
     }
 
     private void LibraryPage_Loaded(object sender, RoutedEventArgs e)
     {
         LibraryViewModel.GamesCacheUpdated -= OnGamesCacheUpdatedAsync;
         LibraryViewModel.GamesCacheUpdated += OnGamesCacheUpdatedAsync;
-
-        if (GamesGridView.ActualWidth > 0)
-        {
-            UpdateCardWidths(GamesGridView.ActualWidth - (GamesGridView.Padding.Left + GamesGridView.Padding.Right) - ScrollbarGutter);
-        }
     }
 
     private void LibraryPage_Unloaded(object sender, RoutedEventArgs e)
     {
         LibraryViewModel.GamesCacheUpdated -= OnGamesCacheUpdatedAsync;
-    }
-
-    private void LibraryPage_LayoutUpdated(object? sender, object e)
-    {
-        if (GamesGridView != null && GamesGridView.ActualWidth > 0 && _currentSlotWidth
-<= 0)
-        {
-            UpdateCardWidths(GamesGridView.ActualWidth - (GamesGridView.Padding.Left + GamesGridView.Padding.Right) - ScrollbarGutter);
-        }
     }
 
     private Task OnGamesCacheUpdatedAsync()
@@ -91,17 +82,7 @@ public sealed partial class LibraryPage : Page
     public async Task RefreshFromCacheAsync()
     {
         await ViewModel.InitializeAsync();
-
-        if (DispatcherQueue != null)
-        {
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (GamesGridView.ActualWidth > 0)
-                {
-                    UpdateCardWidths(GamesGridView.ActualWidth - (GamesGridView.Padding.Left + GamesGridView.Padding.Right) - ScrollbarGutter);
-                }
-            });
-        }
+        UpdateCardWidths(GetAvailableGridWidth());
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -114,8 +95,7 @@ public sealed partial class LibraryPage : Page
     {
         if (e.NewSize.Width > 0)
         {
-            double innerWidth = e.NewSize.Width - (GamesGridView.Padding.Left + GamesGridView.Padding.Right) - ScrollbarGutter;
-            UpdateCardWidths(innerWidth);
+            UpdateCardWidths(GetAvailableGridWidth(e.NewSize.Width));
         }
     }
 
@@ -127,21 +107,39 @@ public sealed partial class LibraryPage : Page
         }
     }
 
-    private void UpdateCardWidths(double gridWidth)
+    private double GetAvailableGridWidth(double fallbackWidth = 0)
     {
-        if (gridWidth <= 0 || GamesGridView == null) return;
+        if (GamesGridView != null)
+        {
+            var scrollViewer = FindChild<ScrollViewer>(GamesGridView);
+            if (scrollViewer != null && scrollViewer.ViewportWidth > 0)
+            {
+                return Math.Max(200.0, scrollViewer.ViewportWidth);
+            }
 
-        double horizontalPadding = GamesGridView.Padding.Left + GamesGridView.Padding.Right;
-        double usableWidth = Math.Max(MinCardWidth, gridWidth - horizontalPadding);
+            if (GamesGridView.ActualWidth > 0)
+            {
+                return Math.Max(200.0, GamesGridView.ActualWidth - ScrollbarGutter);
+            }
+        }
+
+        return Math.Max(200.0, fallbackWidth - ScrollbarGutter);
+    }
+
+    private void UpdateCardWidths(double usableWidth)
+    {
+        if (usableWidth <= 0 || GamesGridView == null) return;
 
         int columns = (int)Math.Floor((usableWidth + CardGap) / (MinCardWidth + CardGap));
         columns = Math.Clamp(columns, 1, MaxColumns);
 
-        double cardWidth = Math.Floor((usableWidth - (CardGap * (columns - 1))) / columns);
-        cardWidth = Math.Max(MinCardWidth, cardWidth);
-        double slotWidth = cardWidth + CardGap;
+        // Full slot width includes card width + right CardGap (16px)
+        double slotWidth = Math.Floor(usableWidth / columns);
+        double cardWidth = Math.Max(MinCardWidth - CardGap, slotWidth - CardGap);
+        slotWidth = cardWidth + CardGap;
 
-        _currentSlotWidth = slotWidth;
+        if (Math.Abs(cardWidth - _currentSlotWidth) < 0.5) return;
+        _currentSlotWidth = cardWidth;
 
         if (GamesGridView.ItemsPanelRoot is ItemsWrapGrid wrapGrid)
         {
@@ -159,9 +157,7 @@ public sealed partial class LibraryPage : Page
 
     private void ApplySlotWidth(GridViewItem container)
     {
-        if (_currentSlotWidth <= CardGap) return;
-
-        container.Width = _currentSlotWidth - CardGap;
+        container.Width = _currentSlotWidth;
 
         if (container.ContentTemplateRoot is FrameworkElement root)
         {
@@ -169,6 +165,28 @@ public sealed partial class LibraryPage : Page
             root.HorizontalAlignment = HorizontalAlignment.Stretch;
         }
     }
+
+    private static T? FindChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(parent);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T typedChild)
+            {
+                return typedChild;
+            }
+
+            var nested = FindChild<T>(child);
+            if (nested != null)
+            {
+                return nested;
+            }
+        }
+
+        return null;
+    }
+
 
     private async void ContextEditGame_Click(object sender, RoutedEventArgs e)
     {
@@ -235,6 +253,17 @@ public sealed partial class LibraryPage : Page
 
                 Process.Start(riotStartInfo);
             }
+            else if (isRockstarLaunch)
+            {
+                var rockstarStartInfo = BuildRockstarLauncherStartInfo(game);
+                if (rockstarStartInfo == null)
+                {
+                    await ShowErrorDialogAsync("Rockstar Games Launcher Not Found", "Could not locate Launcher.exe to launch this game.");
+                    return;
+                }
+
+                Process.Start(rockstarStartInfo);
+            }
             else
             {
                 if (string.IsNullOrWhiteSpace(game.ExecutablePath) || !File.Exists(game.ExecutablePath))
@@ -247,7 +276,7 @@ public sealed partial class LibraryPage : Page
                 {
                     FileName = game.ExecutablePath,
                     WorkingDirectory = Path.GetDirectoryName(game.ExecutablePath) ?? string.Empty,
-                    UseShellExecute = game.RunAsAdmin || isRockstarLaunch,
+                    UseShellExecute = game.RunAsAdmin,
                     Verb = game.RunAsAdmin ? "runas" : string.Empty
                 };
 
@@ -342,6 +371,58 @@ public sealed partial class LibraryPage : Page
                exeName.StartsWith("GTAVLauncher", StringComparison.OrdinalIgnoreCase) ||
                (!string.IsNullOrWhiteSpace(game.ExecutablePath) &&
                 game.ExecutablePath.Contains("Rockstar Games", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static ProcessStartInfo? BuildRockstarLauncherStartInfo(Game game)
+    {
+        string? launcherPath = null;
+
+        try
+        {
+            var launcherService = new LauncherDataService();
+            var launchers = launcherService.LoadLaunchersSync();
+            var rockstarLauncher = launchers?.FirstOrDefault(l =>
+                l != null &&
+                (l.Name?.Contains("Rockstar", StringComparison.OrdinalIgnoreCase) == true ||
+                 l.ExecutablePath?.Contains("Rockstar Games\\Launcher", StringComparison.OrdinalIgnoreCase) == true));
+
+            if (!string.IsNullOrWhiteSpace(rockstarLauncher?.ExecutablePath) && File.Exists(rockstarLauncher.ExecutablePath))
+            {
+                launcherPath = rockstarLauncher.ExecutablePath;
+            }
+        }
+        catch
+        {
+            // Fall through to standard paths
+        }
+
+        if (string.IsNullOrWhiteSpace(launcherPath))
+        {
+            string programFilesCandidate = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                "Rockstar Games", "Launcher", "Launcher.exe");
+
+            if (File.Exists(programFilesCandidate))
+            {
+                launcherPath = programFilesCandidate;
+            }
+            else if (File.Exists(@"C:\Program Files (x86)\Rockstar Games\Launcher\Launcher.exe"))
+            {
+                launcherPath = @"C:\Program Files (x86)\Rockstar Games\Launcher\Launcher.exe";
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(launcherPath) || !File.Exists(launcherPath))
+        {
+            return null;
+        }
+
+        return new ProcessStartInfo
+        {
+            FileName = launcherPath,
+            WorkingDirectory = Path.GetDirectoryName(launcherPath) ?? string.Empty,
+            UseShellExecute = true
+        };
     }
 
     private static string? ResolveEpicAppId(Game game)

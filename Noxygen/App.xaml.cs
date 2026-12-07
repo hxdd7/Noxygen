@@ -340,6 +340,14 @@ public partial class App : Application
                     Process.Start(riotStartInfo);
                 }
             }
+            else if (IsRockstarGame(game))
+            {
+                var rockstarStartInfo = BuildRockstarLauncherStartInfo(game);
+                if (rockstarStartInfo != null)
+                {
+                    Process.Start(rockstarStartInfo);
+                }
+            }
             else if (!string.IsNullOrWhiteSpace(game.ExecutablePath) && File.Exists(game.ExecutablePath))
             {
                 Process.Start(new ProcessStartInfo
@@ -396,6 +404,13 @@ public partial class App : Application
 
                 Process.Start(riotStartInfo);
             }
+            else if (isRockstarLaunch)
+            {
+                var rockstarStartInfo = BuildRockstarLauncherStartInfo(game);
+                if (rockstarStartInfo == null) return;
+
+                Process.Start(rockstarStartInfo);
+            }
             else
             {
                 if (string.IsNullOrWhiteSpace(game.ExecutablePath) || !File.Exists(game.ExecutablePath)) return;
@@ -404,7 +419,7 @@ public partial class App : Application
                 {
                     FileName = game.ExecutablePath,
                     WorkingDirectory = Path.GetDirectoryName(game.ExecutablePath) ?? string.Empty,
-                    UseShellExecute = game.RunAsAdmin || isRockstarLaunch,
+                    UseShellExecute = game.RunAsAdmin,
                     Verb = game.RunAsAdmin ? "runas" : string.Empty
                 });
             }
@@ -490,6 +505,58 @@ public partial class App : Application
                exeName.StartsWith("GTAVLauncher", StringComparison.OrdinalIgnoreCase) ||
                (!string.IsNullOrWhiteSpace(game.ExecutablePath) &&
                 game.ExecutablePath.Contains("Rockstar Games", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static ProcessStartInfo? BuildRockstarLauncherStartInfo(Game game)
+    {
+        string? launcherPath = null;
+
+        try
+        {
+            var launcherService = new LauncherDataService();
+            var launchers = launcherService.LoadLaunchersSync();
+            var rockstarLauncher = launchers?.FirstOrDefault(l =>
+                l != null &&
+                (l.Name?.Contains("Rockstar", StringComparison.OrdinalIgnoreCase) == true ||
+                 l.ExecutablePath?.Contains("Rockstar Games\\Launcher", StringComparison.OrdinalIgnoreCase) == true));
+
+            if (!string.IsNullOrWhiteSpace(rockstarLauncher?.ExecutablePath) && File.Exists(rockstarLauncher.ExecutablePath))
+            {
+                launcherPath = rockstarLauncher.ExecutablePath;
+            }
+        }
+        catch
+        {
+            // Fall through to standard paths
+        }
+
+        if (string.IsNullOrWhiteSpace(launcherPath))
+        {
+            string programFilesCandidate = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                "Rockstar Games", "Launcher", "Launcher.exe");
+
+            if (File.Exists(programFilesCandidate))
+            {
+                launcherPath = programFilesCandidate;
+            }
+            else if (File.Exists(@"C:\Program Files (x86)\Rockstar Games\Launcher\Launcher.exe"))
+            {
+                launcherPath = @"C:\Program Files (x86)\Rockstar Games\Launcher\Launcher.exe";
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(launcherPath) || !File.Exists(launcherPath))
+        {
+            return null;
+        }
+
+        return new ProcessStartInfo
+        {
+            FileName = launcherPath,
+            WorkingDirectory = Path.GetDirectoryName(launcherPath) ?? string.Empty,
+            UseShellExecute = true
+        };
     }
 
     private static string? ResolveEpicAppId(Game game)
