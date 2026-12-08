@@ -22,6 +22,10 @@ public sealed class SystemTrayHelper : IDisposable
     private const uint NIF_ICON = 0x00000002;
     private const uint NIF_TIP = 0x00000004;
 
+    private const uint IMAGE_ICON = 1;
+    private const uint LR_LOADFROMFILE = 0x00000010;
+    private const uint LR_DEFAULTSIZE = 0x00000040;
+
     private const uint TPM_RIGHTBUTTON = 0x0002;
     private const uint TPM_RETURNCMD = 0x0100;
     private const uint TPM_NONOTIFY = 0x0080;
@@ -70,6 +74,15 @@ public sealed class SystemTrayHelper : IDisposable
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern bool Shell_NotifyIcon(uint dwMessage, ref NOTIFYICONDATA lpData);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadImage(
+        IntPtr hInst,
+        string lpszName,
+        uint uType,
+        int cxDesired,
+        int cyDesired,
+        uint fuLoad);
 
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
     private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, WndProcDelegate newProc);
@@ -173,12 +186,42 @@ public sealed class SystemTrayHelper : IDisposable
 
     private static IntPtr LoadTrayIconHandle()
     {
-        string pngPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Noxygen.png");
+        string assetsDir = Path.Combine(AppContext.BaseDirectory, "Assets");
+        string icoPath = Path.Combine(assetsDir, "Noxygen.ico");
+        string pngPath = Path.Combine(assetsDir, "Noxygen.png");
+
+        if (File.Exists(icoPath))
+        {
+            IntPtr hIcon = LoadImage(
+                IntPtr.Zero,
+                icoPath,
+                IMAGE_ICON,
+                0,
+                0,
+                LR_LOADFROMFILE | LR_DEFAULTSIZE);
+
+            if (hIcon != IntPtr.Zero)
+            {
+                return hIcon;
+            }
+        }
+
         if (File.Exists(pngPath))
         {
-            using var bmp = new Bitmap(pngPath);
-            using var resized = new Bitmap(bmp, new Size(32, 32));
-            return resized.GetHicon();
+            try
+            {
+                using var bmp = new Bitmap(pngPath);
+                using var resized = new Bitmap(bmp, new Size(32, 32));
+                IntPtr hIcon = resized.GetHicon();
+                if (hIcon != IntPtr.Zero)
+                {
+                    return hIcon;
+                }
+            }
+            catch
+            {
+                // Fall back to default system icon
+            }
         }
 
         return SystemIcons.Application.Handle;
@@ -260,7 +303,7 @@ public sealed class SystemTrayHelper : IDisposable
             SetWindowLongPtrRaw(_hwnd, -4, _oldWndProc);
         }
 
-        if (_hIcon != IntPtr.Zero)
+        if (_hIcon != IntPtr.Zero && _hIcon != SystemIcons.Application.Handle)
         {
             DestroyIcon(_hIcon);
             _hIcon = IntPtr.Zero;
