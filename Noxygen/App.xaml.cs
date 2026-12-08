@@ -825,18 +825,38 @@ public partial class App : Application
 
     private void ApplyThemeOnStartup()
     {
-        var localSettings = ApplicationData.Current.LocalSettings;
-        if (localSettings.Values.TryGetValue("AppSelectedTheme", out var savedTheme) && savedTheme is int themeIndex)
+        try
         {
-            if (MainWindow?.Content is FrameworkElement rootElement)
+            string settingsPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Noxygen",
+                "settings.json");
+
+            if (!File.Exists(settingsPath))
             {
-                rootElement.RequestedTheme = themeIndex switch
-                {
-                    1 => ElementTheme.Light,
-                    2 => ElementTheme.Dark,
-                    _ => ElementTheme.Default
-                };
+                return;
             }
+
+            var json = File.ReadAllText(settingsPath);
+            var doc = System.Text.Json.JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("AppSelectedTheme", out var themeProp) &&
+                themeProp.ValueKind == System.Text.Json.JsonValueKind.Number &&
+                themeProp.TryGetInt32(out int themeIndex))
+            {
+                if (MainWindow?.Content is FrameworkElement rootElement)
+                {
+                    rootElement.RequestedTheme = themeIndex switch
+                    {
+                        1 => ElementTheme.Light,
+                        2 => ElementTheme.Dark,
+                        _ => ElementTheme.Default
+                    };
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[Theme Startup] {ex.Message}");
         }
     }
 }

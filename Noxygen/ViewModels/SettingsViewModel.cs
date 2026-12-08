@@ -41,27 +41,33 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _minimizeToTrayOnClose;
 
-    public SettingsViewModel()
+    private static string GetSettingsFilePath()
     {
-        var localSettings = ApplicationData.Current.LocalSettings;
+        string folder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Noxygen");
+        Directory.CreateDirectory(folder);
+        return Path.Combine(folder, "settings.json");
+    }
 
-        _selectedThemeIndex = localSettings.Values.TryGetValue(SelectedThemeKey, out var savedTheme)
-            ? (int)savedTheme
-            : 0;
+    private static Dictionary<string, object?> LoadSettingsDictionary()
+    {
+        try
+        {
+            string path = GetSettingsFilePath();
+            if (!File.Exists(path))
+            {
+                return new Dictionary<string, object?>();
+            }
 
-        _jumpListModeIndex = localSettings.Values.TryGetValue(JumpListModeKey, out var savedJumpListMode)
-            ? (int)savedJumpListMode
-            : 0;
-
-        _minimizeOnGameLaunch = localSettings.Values.TryGetValue(MinimizeOnGameLaunchKey, out var savedMinimizeOnLaunch) &&
-                                savedMinimizeOnLaunch is bool minimizeBool
-            ? minimizeBool
-            : true;
-
-        _minimizeToTrayOnClose = localSettings.Values.TryGetValue(MinimizeToTrayOnCloseKey, out var savedMinimizeOnClose) &&
-                                 savedMinimizeOnClose is bool minimizeCloseBool
-            ? minimizeCloseBool
-            : false;
+            string json = File.ReadAllText(path);
+            return JsonSerializer.Deserialize<Dictionary<string, object?>>(json)
+                   ?? new Dictionary<string, object?>();
+        }
+        catch
+        {
+            return new Dictionary<string, object?>();
+        }
     }
 
     partial void OnSelectedThemeIndexChanged(int value)

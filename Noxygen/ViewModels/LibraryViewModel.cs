@@ -40,15 +40,31 @@ public partial class LibraryViewModel : ObservableObject
 
     public LibraryViewModel()
     {
-        // Load saved sort option (defaults to TitleAscending / 0)
-        var localSettings = ApplicationData.Current.LocalSettings;
-        if (localSettings.Values.TryGetValue(SortOptionKey, out var savedSort) && savedSort is int sortValue)
+        _selectedSortOption = GameSortOption.TitleAscending;
+
+        try
         {
-            _selectedSortOption = (GameSortOption)sortValue;
+            string settingsPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Noxygen",
+                "settings.json");
+
+            if (File.Exists(settingsPath))
+            {
+                string json = File.ReadAllText(settingsPath);
+                using var doc = System.Text.Json.JsonDocument.Parse(json);
+                if (doc.RootElement.TryGetProperty(SortOptionKey, out var sortProp) &&
+                    sortProp.ValueKind == System.Text.Json.JsonValueKind.Number &&
+                    sortProp.TryGetInt32(out int sortValue) &&
+                    Enum.IsDefined(typeof(GameSortOption), sortValue))
+                {
+                    _selectedSortOption = (GameSortOption)sortValue;
+                }
+            }
         }
-        else
+        catch (System.Exception ex)
         {
-            _selectedSortOption = GameSortOption.TitleAscending;
+            System.Diagnostics.Debug.WriteLine($"[LibraryViewModel Sort Load] {ex.Message}");
         }
     }
 

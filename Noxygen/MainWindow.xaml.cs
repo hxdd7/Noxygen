@@ -15,7 +15,7 @@ using System.IO;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using Windows.Storage;
+using System.Text.Json;
 using Windows.UI.StartScreen;
 using WinRT.Interop;
 
@@ -363,20 +363,53 @@ public partial class MainWindow : Window
     }
     #endregion
 
+    private static string GetLocalDataFolder()
+    {
+        string folder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Noxygen");
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
+
+    private static int GetIntSetting(string key, int defaultValue = 0)
+    {
+        try
+        {
+            string settingsPath = Path.Combine(GetLocalDataFolder(), "settings.json");
+            if (!File.Exists(settingsPath))
+            {
+                return defaultValue;
+            }
+
+            string json = File.ReadAllText(settingsPath);
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty(key, out var prop) &&
+                prop.ValueKind == JsonValueKind.Number &&
+                prop.TryGetInt32(out int val))
+            {
+                return val;
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[Settings Read Error] {key}: {ex.Message}");
+        }
+
+        return defaultValue;
+    }
+
     private void ApplySavedTheme(FrameworkElement rootElement)
     {
-        var localSettings = ApplicationData.Current.LocalSettings;
-        if (localSettings.Values.TryGetValue("AppSelectedTheme", out var savedTheme) && savedTheme is int themeIndex)
+        int themeIndex = GetIntSetting("AppSelectedTheme", 0);
+        rootElement.RequestedTheme = themeIndex switch
         {
-            rootElement.RequestedTheme = themeIndex switch
-            {
-                1 => ElementTheme.Light,
-                2 => ElementTheme.Dark,
-                _ => ElementTheme.Default
-            };
+            1 => ElementTheme.Light,
+            2 => ElementTheme.Dark,
+            _ => ElementTheme.Default
+        };
 
-            UpdateTitleBarTheme(rootElement.ActualTheme);
-        }
+        UpdateTitleBarTheme(rootElement.ActualTheme);
     }
 
     public void UpdateTitleBarTheme(ElementTheme currentTheme)
@@ -597,16 +630,15 @@ public partial class MainWindow : Window
             // 1. Required anchor in the default "Tasks" section
             var libraryTask = JumpListItem.CreateWithArguments("--open-library", "Open Library");
             libraryTask.Description = "Open Noxygen Library";
-            libraryTask.Logo = new Uri("ms-appx:///Assets/Noxygen.png");
+            string appLogoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Noxygen.png");
+            if (File.Exists(appLogoPath))
+            {
+                libraryTask.Logo = new Uri(Path.GetFullPath(appLogoPath));
+            }
             jumpList.Items.Add(libraryTask);
 
             // 2. Read saved mode (0 = Pinned Games, 1 = Recent Games)
-            int jumpListMode = 0;
-            var localSettings = ApplicationData.Current.LocalSettings;
-            if (localSettings.Values.TryGetValue("JumpListDisplayMode", out var modeObj) && modeObj is int modeVal)
-            {
-                jumpListMode = modeVal;
-            }
+            int jumpListMode = GetIntSetting("JumpListDisplayMode", 0);
 
             if (jumpListMode == 1)
             {
@@ -642,7 +674,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"[JumpList] ERROR: {ex.Message}");
+            Debug.WriteLine($"[JumpList] ERROR: {ex.Message}");
         }
     }
 
@@ -652,33 +684,20 @@ public partial class MainWindow : Window
         {
             if (!string.IsNullOrWhiteSpace(iconPath))
             {
-                // 1. If it's already a valid ms-appx or ms-appdata URI, use it directly
-                if (Uri.TryCreate(iconPath, UriKind.Absolute, out var uri) &&
-                    (uri.Scheme == "ms-appx" || uri.Scheme == "ms-appdata"))
+                if (Uri.TryCreate(iconPath, UriKind.Absolute, out var uri) && uri.IsFile)
                 {
                     return uri;
                 }
 
-                // 2. If it's a local file path anywhere on disk
                 if (File.Exists(iconPath))
                 {
-                    string localFolder = ApplicationData.Current.LocalFolder.Path;
+                    string fileName = Path.GetFileName(iconPath);
+                    string destPath = Path.Combine(GetLocalDataFolder(), "Cache", fileName);
 
-                    if (iconPath.StartsWith(localFolder, StringComparison.OrdinalIgnoreCase))
-                    {
-                        string relativePath = iconPath.Substring(localFolder.Length).TrimStart('\\', '/');
-                        return new Uri($"ms-appdata:///local/{relativePath.Replace('\\', '/')}");
-                    }
-                    else
-                    {
-                        string fileName = Path.GetFileName(iconPath);
-                        string destPath = Path.Combine(localFolder, "Cache", fileName);
+                    Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+                    File.Copy(iconPath, destPath, true);
 
-                        Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
-                        File.Copy(iconPath, destPath, true);
-
-                        return new Uri($"ms-appdata:///local/Cache/{fileName}");
-                    }
+                    return new Uri(Path.GetFullPath(destPath));
                 }
             }
         }
@@ -687,7 +706,7 @@ public partial class MainWindow : Window
             Debug.WriteLine($"[JumpList Icon Error] {ex.Message}");
         }
 
-        // Fallback: If no custom icon URL is set, use the default app logo (Noxygen.png)
-        return new Uri("ms-appx:///Assets/Noxygen.png");
+        string fallbackAsset = Path.Combine(AppContext.BaseDirectory, "Assets", "Noxygen.png");
+        return new Uri(Path.GetFullPath(fallbackAsset));
     }
 }
