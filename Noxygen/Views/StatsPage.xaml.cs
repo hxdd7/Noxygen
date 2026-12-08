@@ -1,3 +1,4 @@
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -9,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using Windows.UI;
 
 namespace Noxygen.Views;
 
@@ -18,8 +20,8 @@ public sealed partial class StatsPage : Page
     private const double SplitPanelsMinWidth = 960;
 
     private bool _userHasScrolledHeatmap;
-    private bool _pendingScrollToEnd = true;
     private bool _isSyncingScrollBar;
+    private bool _isProgrammaticHeatmapScroll;
 
     public StatsViewModel ViewModel { get; } = new();
 
@@ -29,10 +31,18 @@ public sealed partial class StatsPage : Page
         this.DataContext = ViewModel;
         this.SizeChanged += OnPageSizeChanged;
         this.ActualThemeChanged += OnActualThemeChanged;
+        HeatmapHorizontalScrollViewer.Loaded += OnHeatmapScrollViewerLoaded;
         HeatmapHorizontalScrollViewer.SizeChanged += OnHeatmapScrollViewerSizeChanged;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         ViewModel.TopPlayedGames.CollectionChanged += (_, _) =>
             DispatcherQueue.TryEnqueue(RefreshAllShareBarWidths);
+    }
+
+    private Color? GetProbeAccentColor()
+    {
+        return HeatmapAccentProbe?.Background is SolidColorBrush brush
+            ? brush.Color
+            : null;
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -46,14 +56,20 @@ public sealed partial class StatsPage : Page
     private void OnPageSizeChanged(object sender, SizeChangedEventArgs e)
     {
         UpdateResponsiveLayouts(e.NewSize.Width);
-        SyncHeatmapScrollBar();
+        _userHasScrolledHeatmap = false;
         ScheduleScrollToEndIfNeeded();
         RefreshAllShareBarWidths();
     }
 
+    private void OnHeatmapScrollViewerLoaded(object sender, RoutedEventArgs e)
+    {
+        _userHasScrolledHeatmap = false;
+        ScheduleScrollToEndIfNeeded();
+    }
+
     private void OnHeatmapScrollViewerSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        SyncHeatmapScrollBar();
+        _userHasScrolledHeatmap = false;
         ScheduleScrollToEndIfNeeded();
     }
 
@@ -72,11 +88,7 @@ public sealed partial class StatsPage : Page
             }
         }
 
-        if (!e.IsIntermediate && _pendingScrollToEnd)
-        {
-            _pendingScrollToEnd = false;
-        }
-        else if (!e.IsIntermediate)
+        if (!_isProgrammaticHeatmapScroll && !e.IsIntermediate)
         {
             _userHasScrolledHeatmap = true;
         }
@@ -119,28 +131,38 @@ public sealed partial class StatsPage : Page
 
     private void ScheduleScrollToEndIfNeeded()
     {
-        if (_userHasScrolledHeatmap) return;
+        if (_userHasScrolledHeatmap || HeatmapHorizontalScrollViewer == null) return;
 
-        _pendingScrollToEnd = true;
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (!_userHasScrolledHeatmap && HeatmapHorizontalScrollViewer.ScrollableWidth > 0)
+            if (_userHasScrolledHeatmap || HeatmapHorizontalScrollViewer == null) return;
+
+            HeatmapHorizontalScrollViewer.UpdateLayout();
+            double maxOffset = HeatmapHorizontalScrollViewer.ScrollableWidth;
+            if (maxOffset > 0)
             {
-                HeatmapHorizontalScrollViewer.ChangeView(
-                    HeatmapHorizontalScrollViewer.ScrollableWidth,
-                    null,
-                    null,
-                    disableAnimation: true);
-                SyncHeatmapScrollBar();
+                _isProgrammaticHeatmapScroll = true;
+                try
+                {
+                    HeatmapHorizontalScrollViewer.ChangeView(maxOffset, null, null, disableAnimation: true);
+                }
+                finally
+                {
+                    _isProgrammaticHeatmapScroll = false;
+                }
             }
+
+            SyncHeatmapScrollBar();
         });
     }
 
     private void OnActualThemeChanged(FrameworkElement sender, object args)
     {
-        ViewModel.RefreshHeatmapTheme(this.ActualTheme);
-        SyncHeatmapScrollBar();
-        ScheduleScrollToEndIfNeeded();
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            ViewModel.RefreshHeatmapTheme(this.ActualTheme, GetProbeAccentColor());
+            ScheduleScrollToEndIfNeeded();
+        });
     }
 
     private void OnHeatmapCellPointerEntered(object sender, PointerRoutedEventArgs e)
@@ -170,8 +192,7 @@ public sealed partial class StatsPage : Page
         {
             DispatcherQueue.TryEnqueue(() =>
             {
-                foreach (var trackGrid in FindChildren
-<Grid>(element))
+                foreach (var trackGrid in FindChildren<Grid>(element))
                 {
                     if (trackGrid.Tag is GamePlayStatItem && trackGrid.Children.FirstOrDefault() is Border)
                     {
@@ -202,8 +223,7 @@ public sealed partial class StatsPage : Page
     {
         if (LeaderboardCard == null) return;
 
-        foreach (var trackGrid in FindChildren
-    <Grid>(LeaderboardCard))
+        foreach (var trackGrid in FindChildren<Grid>(LeaderboardCard))
         {
             if (trackGrid.Tag is GamePlayStatItem && trackGrid.Children.FirstOrDefault() is Border)
             {
@@ -212,13 +232,10 @@ public sealed partial class StatsPage : Page
         }
     }
 
-    private static IEnumerable
-        <T>FindChildren
-            <T>(DependencyObject parent) where T : DependencyObject
+    private static IEnumerable<T> FindChildren<T>(DependencyObject parent) where T : DependencyObject
     {
         int count = VisualTreeHelper.GetChildrenCount(parent);
-        for (int i = 0; i
-                <count; i++)
+        for (int i = 0; i < count; i++)
         {
             var child = VisualTreeHelper.GetChild(parent, i);
             if (child is T typed)
@@ -241,8 +258,7 @@ public sealed partial class StatsPage : Page
         fillBorder.Width = 0;
 
         GamePlayStatItem? item = trackGrid.Tag as GamePlayStatItem ?? trackGrid.DataContext as GamePlayStatItem;
-        if (item == null || item.ShareRatio
-                    <= 0)
+        if (item == null || item.ShareRatio <= 0)
             return;
 
         double trackWidth = trackGrid.ActualWidth;
@@ -257,10 +273,8 @@ public sealed partial class StatsPage : Page
     {
         base.OnNavigatedTo(e);
         _userHasScrolledHeatmap = false;
-        _pendingScrollToEnd = true;
         UpdateResponsiveLayouts(this.ActualWidth);
-        await ViewModel.InitializeAsync(this.ActualTheme);
-        SyncHeatmapScrollBar();
+        await ViewModel.InitializeAsync(this.ActualTheme, GetProbeAccentColor());
         ScheduleScrollToEndIfNeeded();
         DispatcherQueue.TryEnqueue(RefreshAllShareBarWidths);
     }

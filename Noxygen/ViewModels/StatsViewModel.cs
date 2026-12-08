@@ -114,24 +114,37 @@ public partial class StatsViewModel : ObservableObject
     [ObservableProperty]
     private bool _showTodayButton;
 
-    // 5 transparency levels (100% transparent -> 75% -> 50% -> 25% -> 0% transparent / full accent)
+    // Empty base cell (0 mins)
     [ObservableProperty]
-    private Brush _heatLevel1Brush = new SolidColorBrush(Colors.Transparent);
+    private Brush _heatEmptyBrush = new SolidColorBrush(Colors.Transparent);
+
+    // Sub-30m soft accent tint (alpha = 36)
+    [ObservableProperty]
+    private Brush _heatUnder30MinBrush = new SolidColorBrush(Color.FromArgb(36, 76, 194, 255));
+
+    // 5 main playtime levels:
+    // Level 1 (30m - 1h): alpha 78
+    // Level 2 (1h - 2h):  alpha 128
+    // Level 3 (2h - 3h):  alpha 176
+    // Level 4 (3h - 4h):  alpha 218
+    // Level 5 (4h+):      alpha 255
+    [ObservableProperty]
+    private Brush _heatLevel1Brush = new SolidColorBrush(Color.FromArgb(78, 76, 194, 255));
 
     [ObservableProperty]
-    private Brush _heatLevel2Brush = new SolidColorBrush(Color.FromArgb(64, 76, 194, 255));
+    private Brush _heatLevel2Brush = new SolidColorBrush(Color.FromArgb(128, 76, 194, 255));
 
     [ObservableProperty]
-    private Brush _heatLevel3Brush = new SolidColorBrush(Color.FromArgb(128, 76, 194, 255));
+    private Brush _heatLevel3Brush = new SolidColorBrush(Color.FromArgb(176, 76, 194, 255));
 
     [ObservableProperty]
-    private Brush _heatLevel4Brush = new SolidColorBrush(Color.FromArgb(191, 76, 194, 255));
+    private Brush _heatLevel4Brush = new SolidColorBrush(Color.FromArgb(218, 76, 194, 255));
 
     [ObservableProperty]
     private Brush _heatLevel5Brush = new SolidColorBrush(Color.FromArgb(255, 76, 194, 255));
 
     public ObservableCollection<HeatmapDayCell> HeatmapDays { get; } = new();
-    public ObservableCollection<string> HeatmapMonths { get; } = new();
+    public ObservableCollection<HeatmapMonthItem> HeatmapMonths { get; } = new();
     public ObservableCollection<DayGamePlayItem> SelectedDayGames { get; } = new();
     public ObservableCollection<GamePlayStatItem> TopPlayedGames { get; } = new();
     public ObservableCollection<WeekdayBarItem> WeekdayBars { get; } = new();
@@ -159,7 +172,6 @@ public partial class StatsViewModel : ObservableObject
     {
         _dispatcherQueue?.TryEnqueue(() =>
         {
-            _themeAccentColor = null;
             UpdateAccentScaleBrushes();
             if (_allSessions.Count > 0 || HeatmapDays.Count > 0)
             {
@@ -177,7 +189,11 @@ public partial class StatsViewModel : ObservableObject
     public async Task InitializeAsync(ElementTheme theme = ElementTheme.Default, Color? accentColor = null)
     {
         _currentTheme = theme;
-        _themeAccentColor = accentColor;
+        if (accentColor.HasValue)
+        {
+            _themeAccentColor = accentColor.Value;
+        }
+
         _pinnedDate = null;
         _allSessions = await _trackerService.LoadSessionsAsync() ?? new List<PlaytimeSession>();
         _allGames = await _dataService.LoadGamesAsync() ?? new List<Game>();
@@ -211,21 +227,15 @@ public partial class StatsViewModel : ObservableObject
 
         Color accent = GetCurrentAccentColor();
 
-        // Neutral gray empty state (independent of Windows accent color, dynamic for Dark/Light theme)
-        HeatLevel1Brush = isDark
+        HeatEmptyBrush = isDark
             ? new SolidColorBrush(Color.FromArgb(255, 42, 42, 42))
             : new SolidColorBrush(Color.FromArgb(255, 226, 226, 226));
 
-        // Level 2: 75% transparent (25% accent opacity)
-        HeatLevel2Brush = new SolidColorBrush(Color.FromArgb(64, accent.R, accent.G, accent.B));
-
-        // Level 3: 50% transparent (50% accent opacity)
-        HeatLevel3Brush = new SolidColorBrush(Color.FromArgb(128, accent.R, accent.G, accent.B));
-
-        // Level 4: 25% transparent (75% accent opacity)
-        HeatLevel4Brush = new SolidColorBrush(Color.FromArgb(191, accent.R, accent.G, accent.B));
-
-        // Level 5: 0% transparent (100% accent opacity)
+        HeatUnder30MinBrush = new SolidColorBrush(Color.FromArgb(36, accent.R, accent.G, accent.B));
+        HeatLevel1Brush = new SolidColorBrush(Color.FromArgb(78, accent.R, accent.G, accent.B));
+        HeatLevel2Brush = new SolidColorBrush(Color.FromArgb(128, accent.R, accent.G, accent.B));
+        HeatLevel3Brush = new SolidColorBrush(Color.FromArgb(176, accent.R, accent.G, accent.B));
+        HeatLevel4Brush = new SolidColorBrush(Color.FromArgb(218, accent.R, accent.G, accent.B));
         HeatLevel5Brush = new SolidColorBrush(Color.FromArgb(255, accent.R, accent.G, accent.B));
     }
 
@@ -338,6 +348,7 @@ public partial class StatsViewModel : ObservableObject
 
         DateTime gridStart = startDate.AddDays(-(int)startDate.DayOfWeek);
         DateTime gridEnd = endDate.AddDays(6 - (int)endDate.DayOfWeek);
+        DateTime lastWeekStart = gridEnd.AddDays(-6);
 
         int lastLabeledMonth = -1;
         for (DateTime weekStart = gridStart; weekStart <= gridEnd; weekStart = weekStart.AddDays(7))
@@ -346,14 +357,32 @@ public partial class StatsViewModel : ObservableObject
                 ? startDate
                 : (weekStart > endDate ? endDate : weekStart);
 
-            if (representativeDay.Month != lastLabeledMonth)
+            bool isFinalColumn = weekStart == lastWeekStart;
+
+            if (isFinalColumn)
             {
-                HeatmapMonths.Add(representativeDay.ToString("MMM", CultureInfo.InvariantCulture));
+                HeatmapMonths.Add(new HeatmapMonthItem
+                {
+                    Label = endDate.ToString("MMM", CultureInfo.InvariantCulture),
+                    AlignRight = true
+                });
+            }
+            else if (representativeDay.Month != lastLabeledMonth)
+            {
+                HeatmapMonths.Add(new HeatmapMonthItem
+                {
+                    Label = representativeDay.ToString("MMM", CultureInfo.InvariantCulture),
+                    AlignRight = false
+                });
                 lastLabeledMonth = representativeDay.Month;
             }
             else
             {
-                HeatmapMonths.Add(string.Empty);
+                HeatmapMonths.Add(new HeatmapMonthItem
+                {
+                    Label = string.Empty,
+                    AlignRight = false
+                });
             }
         }
 
@@ -375,7 +404,7 @@ public partial class StatsViewModel : ObservableObject
 
                 Brush fillBrush = !inRange
                     ? new SolidColorBrush(Colors.Transparent)
-                    : (mins <= 0 ? HeatLevel1Brush : CreateTierBrush(mins, accentColor));
+                    : CreateTierBrush(mins, accentColor);
 
                 HeatmapDays.Add(new HeatmapDayCell
                 {
@@ -417,19 +446,20 @@ public partial class StatsViewModel : ObservableObject
     {
         if (minutes <= 0)
         {
-            return HeatLevel1Brush;
+            return HeatEmptyBrush;
         }
 
-        // 5-level transparency breakdown:
-        // Level 2: 75% transparent (alpha = 64)
-        // Level 3: 50% transparent (alpha = 128)
-        // Level 4: 25% transparent (alpha = 191)
-        // Level 5: 0% transparent (alpha = 255)
+        if (minutes < 30)
+        {
+            return HeatUnder30MinBrush;
+        }
+
         byte alpha = minutes switch
         {
-            < 30 => 64,
-            < 90 => 128,
-            < 180 => 191,
+            < 60 => 78,
+            < 120 => 128,
+            < 180 => 176,
+            < 240 => 218,
             _ => 255
         };
 
@@ -708,6 +738,21 @@ public partial class StatsViewModel : ObservableObject
 
         return $"{Math.Round(totalHours, 1)} hrs";
     }
+}
+
+public class HeatmapMonthItem
+{
+    public string Label { get; set; } = string.Empty;
+    public bool AlignRight { get; set; }
+
+    public TextAlignment AlignRightTextAlignment =>
+        AlignRight ? TextAlignment.Right : TextAlignment.Left;
+
+    public HorizontalAlignment AlignRightHorizontalAlignment =>
+        AlignRight ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+
+    public Thickness LabelMargin =>
+        AlignRight ? new Thickness(-4, 0, 0, 0) : new Thickness(0);
 }
 
 public partial class HeatmapDayCell : ObservableObject
