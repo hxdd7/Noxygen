@@ -125,7 +125,7 @@
                 <Grid x:Name="ActivityInsightsGrid" ColumnSpacing="16" RowSpacing="16">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition x:Name="ActivityLeftCol" Width="*" />
-                        <ColumnDefinition x:Name="ActivityRightCol" Width="320" />
+                        <ColumnDefinition x:Name="ActivityRightCol" Width="360" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -166,11 +166,6 @@
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                            VerticalAlignment="Center" />
                             </Grid>
-
-                            <TextBlock Grid.Row="1"
-                                       Text="Calculated from total playtime on each weekday divided by active days in the selected period."
-                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
                             <Grid Grid.Row="2" ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
@@ -302,7 +297,7 @@
                 <Grid x:Name="HeatmapSplitGrid" ColumnSpacing="16" RowSpacing="16">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition x:Name="HeatmapLeftCol" Width="*" />
-                        <ColumnDefinition x:Name="HeatmapRightCol" Width="320" />
+                        <ColumnDefinition x:Name="HeatmapRightCol" Width="360" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -313,12 +308,12 @@
                     <Border x:Name="HeatmapCard"
                             Grid.Row="0"
                             Grid.Column="0"
-                            MinHeight="242"
+                            Height="236"
                             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1"
                             CornerRadius="8"
-                            Padding="20,16">
+                            Padding="18">
                         <Grid RowSpacing="0">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -415,10 +410,10 @@
                             <ScrollBar x:Name="HeatmapHorizontalScrollBar"
                                        Grid.Row="1"
                                        Orientation="Horizontal"
-                                       Margin="36,8,0,0"
+                                       Margin="36,0,0,0"
                                        Scroll="OnHeatmapHorizontalScrollBarScroll" />
 
-                            <Grid Grid.Row="2" Margin="36,10,0,0" VerticalAlignment="Bottom">
+                            <Grid Grid.Row="2" Margin="36,0,0,0" VerticalAlignment="Bottom">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
@@ -449,12 +444,12 @@
                     <Border x:Name="DayDetailsCard"
                             Grid.Row="0"
                             Grid.Column="1"
-                            MinHeight="242"
+                            Height="236"
                             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1"
                             CornerRadius="8"
-                            Padding="18,16">
+                            Padding="18">
                         <Grid RowSpacing="12">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -517,8 +512,15 @@
                                                       Height="28"
                                                       CornerRadius="5"
                                                       Background="{ThemeResource LayerOnAcrylicFillColorDefaultBrush}">
-                                                    <FontIcon Glyph="&#xE7FC;" FontSize="13" Opacity="0.5" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                    <Image Source="{x:Bind IconUrl, Converter={StaticResource StringToImageConverter}}" Stretch="UniformToFill" />
+                                                    <FontIcon Glyph="&#xE7FC;"
+                                                              FontSize="13"
+                                                              Opacity="0.5"
+                                                              HorizontalAlignment="Center"
+                                                              VerticalAlignment="Center"
+                                                              Visibility="{x:Bind ShowFallbackIcon}" />
+                                                    <Image Source="{x:Bind IconUrl, Converter={StaticResource StringToImageConverter}}"
+                                                           Stretch="UniformToFill"
+                                                           Visibility="{x:Bind HasIcon}" />
                                                 </Grid>
 
                                                 <TextBlock Grid.Column="1"
@@ -567,7 +569,7 @@
                 <Grid x:Name="LeaderboardRecentGrid" ColumnSpacing="16" RowSpacing="16">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition x:Name="LeaderboardCol" Width="*" />
-                        <ColumnDefinition x:Name="RecentSessionsCol" Width="320" />
+                        <ColumnDefinition x:Name="RecentSessionsCol" Width="360" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -608,8 +610,15 @@
                                                 </Grid.ColumnDefinitions>
 
                                                 <Grid Grid.Column="0" Width="36" Height="36" CornerRadius="6" Background="{ThemeResource LayerOnAcrylicFillColorDefaultBrush}">
-                                                    <FontIcon Glyph="&#xE7FC;" FontSize="16" Opacity="0.5" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                    <Image Source="{x:Bind IconUrl, Converter={StaticResource StringToImageConverter}}" Stretch="UniformToFill" />
+                                                    <FontIcon Glyph="&#xE7FC;"
+                                                              FontSize="16"
+                                                              Opacity="0.5"
+                                                              HorizontalAlignment="Center"
+                                                              VerticalAlignment="Center"
+                                                              Visibility="{x:Bind ShowFallbackIcon}" />
+                                                    <Image Source="{x:Bind IconUrl, Converter={StaticResource StringToImageConverter}}"
+                                                           Stretch="UniformToFill"
+                                                           Visibility="{x:Bind HasIcon}" />
                                                 </Grid>
 
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
@@ -673,8 +682,15 @@
                                             </Grid.ColumnDefinitions>
 
                                             <Grid Grid.Column="0" Width="28" Height="28" CornerRadius="5" Background="{ThemeResource LayerOnAcrylicFillColorDefaultBrush}">
-                                                <FontIcon Glyph="&#xE7FC;" FontSize="13" Opacity="0.5" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                <Image Source="{x:Bind IconUrl, Converter={StaticResource StringToImageConverter}}" Stretch="UniformToFill" />
+                                                <FontIcon Glyph="&#xE7FC;"
+                                                          FontSize="13"
+                                                          Opacity="0.5"
+                                                          HorizontalAlignment="Center"
+                                                          VerticalAlignment="Center"
+                                                          Visibility="{x:Bind ShowFallbackIcon}" />
+                                                <Image Source="{x:Bind IconUrl, Converter={StaticResource StringToImageConverter}}"
+                                                       Stretch="UniformToFill"
+                                                       Visibility="{x:Bind HasIcon}" />
                                             </Grid>
 
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">

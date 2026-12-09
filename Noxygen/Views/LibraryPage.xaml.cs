@@ -219,6 +219,9 @@ public sealed partial class LibraryPage : Page
             return;
         }
 
+        var mainWindow = App.MainWindow as MainWindow;
+        bool markedInApp = false;
+
         try
         {
             Noxygen.Services.RecentGamesService.AddRecentGame(game.Title);
@@ -231,6 +234,9 @@ public sealed partial class LibraryPage : Page
             string? epicAppId = IsEpicGame(game) ? ResolveEpicAppId(game) : null;
             bool isLauncherHandoff = isRiotLaunch || isRockstarLaunch || !string.IsNullOrEmpty(epicAppId);
             string? targetExeName = ResolveTrackedProcessName(game, isRiotLaunch, isRockstarLaunch, isLauncherHandoff);
+
+            mainWindow?.SetGameTrackedInApp(game, true);
+            markedInApp = true;
 
             if (string.Equals(game.Launcher, "Steam", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(game.AppId))
             {
@@ -294,51 +300,64 @@ public sealed partial class LibraryPage : Page
             {
                 var sessionStartTime = DateTime.Now;
                 launchedProcess.EnableRaisingEvents = true;
-                launchedProcess.Exited += async (s, args) =>
+                var tcs = new TaskCompletionSource();
+                launchedProcess.Exited += (s, args) => tcs.TrySetResult();
+
+                try
                 {
+                    await tcs.Task;
                     var sessionEndTime = DateTime.Now;
                     await playtimeTracker.LogSessionAsync(game.Title, sessionStartTime, sessionEndTime);
+                }
+                finally
+                {
+                    launchedProcess.Dispose();
                     RestoreWindow();
-                };
+                }
             }
             else if (!string.IsNullOrEmpty(targetExeName))
             {
-                _ = Task.Run(async () =>
+                await Task.Run(async () =>
                 {
-                    await Task.Delay(isLauncherHandoff ? 8000 : 4000);
-
-                    Process? gameProc = null;
-                    while (true)
+                    try
                     {
-                        var procs = Process.GetProcessesByName(targetExeName);
-                        if (procs.Length > 0)
+                        await Task.Delay(isLauncherHandoff ? 8000 : 4000);
+
+                        Process? gameProc = null;
+                        while (true)
                         {
-                            gameProc = procs[0];
-                            break;
+                            var procs = Process.GetProcessesByName(targetExeName);
+                            if (procs.Length > 0)
+                            {
+                                gameProc = procs[0];
+                                for (int i = 1; i < procs.Length; i++) procs[i].Dispose();
+                                break;
+                            }
+                            await Task.Delay(2500);
                         }
-                        await Task.Delay(2500);
+
+                        using (gameProc)
+                        {
+                            var activeStartTime = DateTime.Now;
+                            gameProc.EnableRaisingEvents = true;
+                            var tcs = new TaskCompletionSource();
+                            gameProc.Exited += (s, e) => tcs.TrySetResult();
+                            await tcs.Task;
+
+                            var activeEndTime = DateTime.Now;
+                            await playtimeTracker.LogSessionAsync(game.Title, activeStartTime, activeEndTime);
+                        }
                     }
-
-                    // Start counting playtime only when the actual game process launches
-                    var activeStartTime = DateTime.Now;
-
-                    gameProc.EnableRaisingEvents = true;
-                    var tcs = new TaskCompletionSource();
-                    gameProc.Exited += (s, e) => tcs.SetResult();
-                    await tcs.Task;
-
-                    var activeEndTime = DateTime.Now;
-                    await playtimeTracker.LogSessionAsync(game.Title, activeStartTime, activeEndTime);
-                    RestoreWindow();
+                    finally
+                    {
+                        RestoreWindow();
+                    }
                 });
             }
             else if (isLauncherHandoff)
             {
-                _ = Task.Run(async () =>
-                {
-                    await Task.Delay(15000);
-                    RestoreWindow();
-                });
+                await Task.Delay(15000);
+                RestoreWindow();
             }
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
@@ -348,6 +367,13 @@ public sealed partial class LibraryPage : Page
         catch (Exception ex)
         {
             await ShowErrorDialogAsync("Failed to Launch Game", ex.Message);
+        }
+        finally
+        {
+            if (markedInApp)
+            {
+                mainWindow?.SetGameTrackedInApp(game, false);
+            }
         }
     }
 

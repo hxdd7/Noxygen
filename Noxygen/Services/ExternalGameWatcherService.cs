@@ -14,6 +14,7 @@ public sealed class ExternalGameWatcherService : IDisposable
     private readonly TimeSpan _pollInterval = TimeSpan.FromSeconds(5);
     private readonly TimeSpan _minimumSessionDuration = TimeSpan.FromSeconds(10);
     private readonly Dictionary<string, DateTime> _activeSessions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _inAppTrackedKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lock = new();
 
     private CancellationTokenSource? _cts;
@@ -22,6 +23,31 @@ public sealed class ExternalGameWatcherService : IDisposable
     public event Action<Game, DateTime, DateTime>? ExternalSessionRecorded;
 
     public bool IsRunning => _loopTask != null && !_loopTask.IsCompleted;
+
+    public void MarkGameTrackedInApp(Game? game)
+    {
+        if (game == null) return;
+        string key = GetGameKey(game);
+        if (string.IsNullOrWhiteSpace(key)) return;
+
+        lock (_lock)
+        {
+            _inAppTrackedKeys.Add(key);
+            _activeSessions.Remove(key);
+        }
+    }
+
+    public void UnmarkGameTrackedInApp(Game? game)
+    {
+        if (game == null) return;
+        string key = GetGameKey(game);
+        if (string.IsNullOrWhiteSpace(key)) return;
+
+        lock (_lock)
+        {
+            _inAppTrackedKeys.Remove(key);
+        }
+    }
 
     public void Start(Func<IReadOnlyList<Game>> getRegisteredGames)
     {
@@ -127,11 +153,21 @@ public sealed class ExternalGameWatcherService : IDisposable
                         if (matched == null) continue;
 
                         string key = GetGameKey(matched);
-                        runningKeys.Add(key);
 
-                        if (!_activeSessions.ContainsKey(key))
+                        lock (_lock)
                         {
-                            _activeSessions[key] = DateTime.UtcNow;
+                            if (_inAppTrackedKeys.Contains(key))
+                            {
+                                _activeSessions.Remove(key);
+                                continue;
+                            }
+
+                            runningKeys.Add(key);
+
+                            if (!_activeSessions.ContainsKey(key))
+                            {
+                                _activeSessions[key] = DateTime.UtcNow;
+                            }
                         }
                     }
                 }
@@ -145,23 +181,33 @@ public sealed class ExternalGameWatcherService : IDisposable
             }
         }
 
-        var exitedKeys = _activeSessions.Keys
-            .Where(k => !runningKeys.Contains(k))
-            .ToList();
-
+        List<(string Key, DateTime StartUtc)> exitedSessions = new();
         DateTime nowUtc = DateTime.UtcNow;
-        foreach (string key in exitedKeys)
-        {
-            DateTime startUtc = _activeSessions[key];
-            _activeSessions.Remove(key);
 
-            if (nowUtc - startUtc >= _minimumSessionDuration)
+        lock (_lock)
+        {
+            var exitedKeys = _activeSessions.Keys
+                .Where(k => !runningKeys.Contains(k) || _inAppTrackedKeys.Contains(k))
+                .ToList();
+
+            foreach (string key in exitedKeys)
             {
-                var game = games.FirstOrDefault(g => string.Equals(GetGameKey(g), key, StringComparison.OrdinalIgnoreCase));
-                if (game != null)
+                DateTime startUtc = _activeSessions[key];
+                _activeSessions.Remove(key);
+
+                if (!_inAppTrackedKeys.Contains(key) && nowUtc - startUtc >= _minimumSessionDuration)
                 {
-                    ExternalSessionRecorded?.Invoke(game, startUtc, nowUtc);
+                    exitedSessions.Add((key, startUtc));
                 }
+            }
+        }
+
+        foreach (var (key, startUtc) in exitedSessions)
+        {
+            var game = games.FirstOrDefault(g => string.Equals(GetGameKey(g), key, StringComparison.OrdinalIgnoreCase));
+            if (game != null)
+            {
+                ExternalSessionRecorded?.Invoke(game, startUtc, nowUtc);
             }
         }
     }

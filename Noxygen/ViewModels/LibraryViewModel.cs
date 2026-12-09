@@ -70,10 +70,28 @@ public partial class LibraryViewModel : ObservableObject
 
     partial void OnSelectedSortOptionChanged(GameSortOption value)
     {
-        // 1. Save setting to disk
-        ApplicationData.Current.LocalSettings.Values[SortOptionKey] = (int)value;
+        try
+        {
+            string settingsPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Noxygen",
+                "settings.json");
 
-        // 2. Re-apply sorting to the visible collection
+            Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);
+
+            var dict = File.Exists(settingsPath)
+                ? (System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, System.Text.Json.JsonElement>>(File.ReadAllText(settingsPath))
+                   ?? new Dictionary<string, System.Text.Json.JsonElement>())
+                : new Dictionary<string, System.Text.Json.JsonElement>();
+
+            dict[SortOptionKey] = System.Text.Json.JsonSerializer.SerializeToElement((int)value);
+            File.WriteAllText(settingsPath, System.Text.Json.JsonSerializer.Serialize(dict, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[LibraryViewModel Sort Save] {ex.Message}");
+        }
+
         ApplySorting();
     }
 

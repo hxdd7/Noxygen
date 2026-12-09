@@ -104,6 +104,14 @@ public partial class MainWindow : Window
         });
     }
 
+    public void SetGameTrackedInApp(Game? game, bool isTracked)
+    {
+        if (isTracked)
+            _externalGameWatcher?.MarkGameTrackedInApp(game);
+        else
+            _externalGameWatcher?.UnmarkGameTrackedInApp(game);
+    }
+
     private void LoadTitleBarIcon()
     {
         try

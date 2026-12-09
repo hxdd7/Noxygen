@@ -774,6 +774,8 @@ public class DayGamePlayItem
     public double Minutes { get; set; }
     public string PlaytimeFormatted { get; set; } = "0 mins";
     public string IconUrl { get; set; } = string.Empty;
+    public bool HasIcon => !string.IsNullOrWhiteSpace(IconUrl);
+    public bool ShowFallbackIcon => !HasIcon;
 }
 
 public partial class WeekdayBarItem : ObservableObject
@@ -795,6 +797,8 @@ public class RecentSessionItem
     public string IconUrl { get; set; } = string.Empty;
     public string DurationFormatted { get; set; } = "0 mins";
     public string WhenFormatted { get; set; } = string.Empty;
+    public bool HasIcon => !string.IsNullOrWhiteSpace(IconUrl);
+    public bool ShowFallbackIcon => !HasIcon;
 }
 
 public class GamePlayStatItem
@@ -807,6 +811,8 @@ public class GamePlayStatItem
     public double ShareRatio { get; set; }
     public double ShareBarWidth { get; set; }
     public string IconUrl { get; set; } = string.Empty;
+    public bool HasIcon => !string.IsNullOrWhiteSpace(IconUrl);
+    public bool ShowFallbackIcon => !HasIcon;
     public string SessionsFormatted => $"{SessionCount} {(SessionCount == 1 ? "session" : "sessions")}";
     public string MetaSummaryFormatted => $"{SessionsFormatted} · {SharePercent}% of playtime";
 }
