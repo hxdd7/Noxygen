@@ -40,6 +40,7 @@ public partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
 
         SetTitleBar(AppTitleBar);
+        LoadTitleBarIcon();
         RegisterCloseToTrayHandler();
         MaximizeWindow();
         RefreshGlobalGamesCache();
@@ -51,6 +52,22 @@ public partial class MainWindow : Window
         }
 
         Closed += (_, _) => DisposeTrayIcon();
+    }
+
+    private void LoadTitleBarIcon()
+    {
+        try
+        {
+            string logoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Noxygen.png");
+            if (File.Exists(logoPath))
+            {
+                TitleBarIcon.Source = new BitmapImage(new Uri(Path.GetFullPath(logoPath)));
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[TitleBar Icon Error] {ex.Message}");
+        }
     }
 
     private void RegisterCloseToTrayHandler()

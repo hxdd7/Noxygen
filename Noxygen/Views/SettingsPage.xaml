@@ -47,22 +47,6 @@
                         </ComboBox>
                     </labs:SettingsCard>
 
-                    <!-- Jump List Content Mode -->
-                    <labs:SettingsCard 
-                        Header="Taskbar Jump List Content"
-                        Description="Choose whether to show your pinned library games or recent play history">
-                        <labs:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE71D;" />
-                        </labs:SettingsCard.HeaderIcon>
-
-                        <ComboBox 
-                            SelectedIndex="{x:Bind ViewModel.JumpListModeIndex, Mode=TwoWay}"
-                            Width="180">
-                            <ComboBoxItem Content="Pinned Games"/>
-                            <ComboBoxItem Content="Recent Games (Top 3)"/>
-                        </ComboBox>
-                    </labs:SettingsCard>
-
                     <!-- Minimize App on Game Launch -->
                     <labs:SettingsCard
                         Header="Minimize app on game launch"
@@ -192,7 +176,7 @@
                                 <StackPanel Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0">
                                     <Border Width="24" Height="24">
                                         <Image
-                                            Source="ms-appx:///Assets/Noxygen.png"
+                                            x:Name="AboutIconImage"
                                             Width="24"
                                             Height="24"
                                             Stretch="Fill"/>
@@ -207,7 +191,7 @@
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
-                            <TextBlock Text="2.0.2" FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}"/>
+                            <TextBlock Text="2.0.3" FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}"/>
                         </StackPanel>
                     </Grid>
                 </Border>

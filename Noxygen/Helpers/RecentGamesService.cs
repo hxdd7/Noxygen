@@ -1,30 +1,38 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
-using Windows.Storage;
 
 namespace Noxygen.Services;
 
 public static class RecentGamesService
 {
-    private const string RecentKey = "RecentGameTitles";
+    private static readonly string StorageDir = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Noxygen");
+
+    private static readonly string RecentGamesFilePath = Path.Combine(
+        StorageDir,
+        "recent_games.json");
 
     public static List<string> GetRecentGames()
     {
-        var settings = ApplicationData.Current.LocalSettings;
-        if (settings.Values.TryGetValue(RecentKey, out var obj) && obj is string json)
+        try
         {
-            try
+            if (!File.Exists(RecentGamesFilePath))
             {
-                return JsonSerializer.Deserialize<List<string>>(json) ?? new();
+                return new();
             }
-            catch
-            {
-                // Fallback on corrupt json
-            }
+
+            string json = File.ReadAllText(RecentGamesFilePath);
+            return JsonSerializer.Deserialize<List<string>>(json) ?? new();
         }
-        return new();
+        catch
+        {
+            // Fallback on missing or corrupt json
+            return new();
+        }
     }
 
     public static void AddRecentGame(string title)
@@ -32,6 +40,7 @@ public static class RecentGamesService
         if (string.IsNullOrWhiteSpace(title)) return;
 
         var recents = GetRecentGames();
+
         // Remove duplicate if already exists so it bubbles to the top
         recents.RemoveAll(t => string.Equals(t, title, StringComparison.OrdinalIgnoreCase));
 
@@ -44,6 +53,15 @@ public static class RecentGamesService
             recents = recents.Take(3).ToList();
         }
 
-        ApplicationData.Current.LocalSettings.Values[RecentKey] = JsonSerializer.Serialize(recents);
+        try
+        {
+            Directory.CreateDirectory(StorageDir);
+            string json = JsonSerializer.Serialize(recents, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(RecentGamesFilePath, json);
+        }
+        catch
+        {
+            // Ignore write errors
+        }
     }
 }

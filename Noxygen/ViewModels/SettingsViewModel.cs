@@ -20,7 +20,6 @@ namespace Noxygen.ViewModels;
 public partial class SettingsViewModel : ObservableObject
 {
     private const string SelectedThemeKey = "AppSelectedTheme";
-    private const string JumpListModeKey = "JumpListDisplayMode";
     private const string MinimizeOnGameLaunchKey = "MinimizeAppOnGameLaunch";
     private const string MinimizeToTrayOnCloseKey = "MinimizeAppToTrayOnClose";
 
@@ -31,9 +30,6 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private int _selectedThemeIndex;
-
-    [ObservableProperty]
-    private int _jumpListModeIndex;
 
     [ObservableProperty]
     private bool _minimizeOnGameLaunch = true;
@@ -50,29 +46,83 @@ public partial class SettingsViewModel : ObservableObject
         return Path.Combine(folder, "settings.json");
     }
 
-    private static Dictionary<string, object?> LoadSettingsDictionary()
+    private static Dictionary<string, JsonElement> LoadSettingsDictionary()
     {
         try
         {
             string path = GetSettingsFilePath();
             if (!File.Exists(path))
             {
-                return new Dictionary<string, object?>();
+                return new Dictionary<string, JsonElement>();
             }
 
             string json = File.ReadAllText(path);
-            return JsonSerializer.Deserialize<Dictionary<string, object?>>(json)
-                   ?? new Dictionary<string, object?>();
+            return JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json)
+                   ?? new Dictionary<string, JsonElement>();
         }
         catch
         {
-            return new Dictionary<string, object?>();
+            return new Dictionary<string, JsonElement>();
         }
+    }
+
+    private static void SaveSettingsDictionary(Dictionary<string, JsonElement> settings)
+    {
+        try
+        {
+            string path = GetSettingsFilePath();
+            string json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(path, json);
+        }
+        catch
+        {
+            // Ignore write errors
+        }
+    }
+
+    private static void SetSettingValue<T>(string key, T value)
+    {
+        var settings = LoadSettingsDictionary();
+        settings[key] = JsonSerializer.SerializeToElement(value);
+        SaveSettingsDictionary(settings);
+    }
+
+    private static bool TryGetSettingInt(string key, out int value)
+    {
+        var settings = LoadSettingsDictionary();
+        if (settings.TryGetValue(key, out var element) &&
+            element.ValueKind == JsonValueKind.Number &&
+            element.TryGetInt32(out value))
+        {
+            return true;
+        }
+
+        value = default;
+        return false;
+    }
+
+    private static bool TryGetSettingBool(string key, out bool value)
+    {
+        var settings = LoadSettingsDictionary();
+        if (settings.TryGetValue(key, out var element) &&
+            (element.ValueKind == JsonValueKind.True || element.ValueKind == JsonValueKind.False))
+        {
+            value = element.GetBoolean();
+            return true;
+        }
+
+        value = default;
+        return false;
+    }
+
+    public static int GetSavedThemeIndex()
+    {
+        return TryGetSettingInt(SelectedThemeKey, out int value) ? value : 0;
     }
 
     partial void OnSelectedThemeIndexChanged(int value)
     {
-        ApplicationData.Current.LocalSettings.Values[SelectedThemeKey] = value;
+        SetSettingValue(SelectedThemeKey, value);
 
         if (App.MainWindow is MainWindow mainWindow && mainWindow.Content is FrameworkElement rootElement)
         {
@@ -88,30 +138,19 @@ public partial class SettingsViewModel : ObservableObject
         }
     }
 
-    partial void OnJumpListModeIndexChanged(int value)
-    {
-        ApplicationData.Current.LocalSettings.Values[JumpListModeKey] = value;
-
-        if (App.MainWindow is MainWindow mainWindow)
-        {
-            mainWindow.UpdateTaskbarJumpList();
-        }
-    }
-
     partial void OnMinimizeOnGameLaunchChanged(bool value)
     {
-        ApplicationData.Current.LocalSettings.Values[MinimizeOnGameLaunchKey] = value;
+        SetSettingValue(MinimizeOnGameLaunchKey, value);
     }
 
     partial void OnMinimizeToTrayOnCloseChanged(bool value)
     {
-        ApplicationData.Current.LocalSettings.Values[MinimizeToTrayOnCloseKey] = value;
+        SetSettingValue(MinimizeToTrayOnCloseKey, value);
     }
 
     public static bool ShouldMinimizeOnGameLaunch()
     {
-        if (ApplicationData.Current.LocalSettings.Values.TryGetValue(MinimizeOnGameLaunchKey, out var saved) &&
-            saved is bool value)
+        if (TryGetSettingBool(MinimizeOnGameLaunchKey, out bool value))
         {
             return value;
         }
@@ -121,8 +160,7 @@ public partial class SettingsViewModel : ObservableObject
 
     public static bool ShouldMinimizeToTrayOnClose()
     {
-        if (ApplicationData.Current.LocalSettings.Values.TryGetValue(MinimizeToTrayOnCloseKey, out var saved) &&
-            saved is bool value)
+        if (TryGetSettingBool(MinimizeToTrayOnCloseKey, out bool value))
         {
             return value;
         }
@@ -192,7 +230,7 @@ public partial class SettingsViewModel : ObservableObject
             if (file == null) return;
 
             string json = await _playtimeTrackerService.ExportSessionsJsonAsync();
-            await FileIO.WriteTextAsync(file, json);
+            await File.WriteAllTextAsync(file.Path, json);
 
             await ShowMessageDialogAsync(
                 "Export Complete",
@@ -228,13 +266,8 @@ public partial class SettingsViewModel : ObservableObject
             StorageFile? file = await picker.PickSingleFileAsync();
             if (file == null) return;
 
-            string json = await FileIO.ReadTextAsync(file);
+            string json = await File.ReadAllTextAsync(file.Path);
             var (importedCount, totalCount) = await _playtimeTrackerService.ImportSessionsJsonAsync(json, mergeWithExisting: true);
-
-            if (App.MainWindow is MainWindow mw)
-            {
-                mw.UpdateTaskbarJumpList();
-            }
 
             await ShowMessageDialogAsync(
                 "Import Complete",
@@ -295,7 +328,7 @@ public partial class SettingsViewModel : ObservableObject
                 .ToList();
 
             string json = JsonSerializer.Serialize(exportableGames, new JsonSerializerOptions { WriteIndented = true });
-            await FileIO.WriteTextAsync(file, json);
+            await File.WriteAllTextAsync(file.Path, json);
 
             await ShowMessageDialogAsync(
                 "Library Export Complete",
@@ -331,7 +364,7 @@ public partial class SettingsViewModel : ObservableObject
             StorageFile? file = await picker.PickSingleFileAsync();
             if (file == null) return;
 
-            string json = await FileIO.ReadTextAsync(file);
+            string json = await File.ReadAllTextAsync(file.Path);
             var importedGames = JsonSerializer.Deserialize<List<Game>>(json) ?? new List<Game>();
             var validImported = importedGames
                 .Where(g => g != null && !string.IsNullOrWhiteSpace(g.Title))
@@ -451,7 +484,6 @@ public partial class SettingsViewModel : ObservableObject
             if (App.MainWindow is MainWindow mw)
             {
                 mw.RefreshGlobalGamesCache();
-                mw.UpdateTaskbarJumpList();
             }
 
             await LibraryViewModel.InvokeGamesCacheUpdatedAsync();

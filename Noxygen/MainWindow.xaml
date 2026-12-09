@@ -44,7 +44,7 @@
                 </Button>
 
                 <Image
-                    Source="ms-appx:///Assets/Noxygen.png"
+                    x:Name="TitleBarIcon"
                     Width="16"
                     Height="16"
                     VerticalAlignment="Center"
