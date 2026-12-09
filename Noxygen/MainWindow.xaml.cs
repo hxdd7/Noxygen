@@ -27,7 +27,9 @@ public partial class MainWindow : Window
     private readonly GameDataService _dataService = new();
     private List<Game> _cachedGames = new();
     private readonly LauncherDataService _launcherService = new();
+    private readonly PlaytimeTrackerService _playtimeTrackerService = new();
     private SystemTrayHelper? _trayHelper;
+    private ExternalGameWatcherService? _externalGameWatcher;
 
     // Dynamic game sidebar tab
     private NavigationViewItem? _dynamicGameNavItem;
@@ -45,13 +47,61 @@ public partial class MainWindow : Window
         MaximizeWindow();
         RefreshGlobalGamesCache();
         EnsureTrayIconInitialized();
+        SyncExternalGameWatcher();
 
         if (this.Content is FrameworkElement rootElement)
         {
             rootElement.Loaded += (s, e) => ApplySavedTheme(rootElement);
         }
 
-        Closed += (_, _) => DisposeTrayIcon();
+        Closed += (_, _) =>
+        {
+            DisposeExternalGameWatcher();
+            DisposeTrayIcon();
+        };
+    }
+
+    public void SyncExternalGameWatcher()
+    {
+        if (!SettingsViewModel.ShouldTrackExternalGameLaunches())
+        {
+            _externalGameWatcher?.Stop();
+            return;
+        }
+
+        if (_externalGameWatcher == null)
+        {
+            _externalGameWatcher = new ExternalGameWatcherService();
+            _externalGameWatcher.ExternalSessionRecorded += OnExternalGameSessionRecorded;
+        }
+
+        _externalGameWatcher.Start(() => _cachedGames);
+    }
+
+    public void DisposeExternalGameWatcher()
+    {
+        if (_externalGameWatcher != null)
+        {
+            _externalGameWatcher.ExternalSessionRecorded -= OnExternalGameSessionRecorded;
+            _externalGameWatcher.Dispose();
+            _externalGameWatcher = null;
+        }
+    }
+
+    private void OnExternalGameSessionRecorded(Game game, DateTime startUtc, DateTime endUtc)
+    {
+        DispatcherQueue.TryEnqueue(async () =>
+        {
+            try
+            {
+                RecentGamesService.AddRecentGame(game.Title);
+                await _playtimeTrackerService.LogSessionAsync(game.Title, startUtc, endUtc);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[External Watcher Save Error] {ex.Message}");
+            }
+        });
     }
 
     private void LoadTitleBarIcon()

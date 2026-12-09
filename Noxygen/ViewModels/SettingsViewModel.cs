@@ -22,6 +22,7 @@ public partial class SettingsViewModel : ObservableObject
     private const string SelectedThemeKey = "AppSelectedTheme";
     private const string MinimizeOnGameLaunchKey = "MinimizeAppOnGameLaunch";
     private const string MinimizeToTrayOnCloseKey = "MinimizeAppToTrayOnClose";
+    private const string TrackExternalGameLaunchesKey = "TrackExternalGameLaunches";
 
     private readonly LauncherDataService _launcherService = new();
     private readonly PlaytimeTrackerService _playtimeTrackerService = new();
@@ -36,6 +37,9 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _minimizeToTrayOnClose;
+
+    [ObservableProperty]
+    private bool _trackExternalGameLaunches = true;
 
     private static string GetSettingsFilePath()
     {
@@ -146,6 +150,26 @@ public partial class SettingsViewModel : ObservableObject
     partial void OnMinimizeToTrayOnCloseChanged(bool value)
     {
         SetSettingValue(MinimizeToTrayOnCloseKey, value);
+    }
+
+    partial void OnTrackExternalGameLaunchesChanged(bool value)
+    {
+        SetSettingValue(TrackExternalGameLaunchesKey, value);
+
+        if (App.MainWindow is MainWindow mainWindow)
+        {
+            mainWindow.SyncExternalGameWatcher();
+        }
+    }
+
+    public static bool ShouldTrackExternalGameLaunches()
+    {
+        if (TryGetSettingBool(TrackExternalGameLaunchesKey, out bool value))
+        {
+            return value;
+        }
+
+        return true;
     }
 
     public static bool ShouldMinimizeOnGameLaunch()

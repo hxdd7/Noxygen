@@ -12,7 +12,7 @@
         <converters:StringToImageSourceConverter x:Key="StringToImageConverter" />
     </Page.Resources>
 
-    <Grid Padding="48">
+    <Grid Padding="48,48,48,0">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />

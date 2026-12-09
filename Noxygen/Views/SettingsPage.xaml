@@ -21,8 +21,8 @@
         </Grid>
 
         <!-- Scrollable Content -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="48,24,48,48">
-            <StackPanel Spacing="4" HorizontalAlignment="Stretch">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="48,24,48,0">
+            <StackPanel Spacing="4" HorizontalAlignment="Stretch" Padding="0,0,0,48">
 
                 <!-- Appearance and behavior Section -->
                 <TextBlock Text="Appearance and behavior" 
@@ -67,6 +67,17 @@
                         </labs:SettingsCard.HeaderIcon>
 
                         <ToggleSwitch IsOn="{x:Bind ViewModel.MinimizeToTrayOnClose, Mode=TwoWay}" />
+                    </labs:SettingsCard>
+
+                    <!-- Track External Game Launches -->
+                    <labs:SettingsCard
+                        Header="Track external game launches"
+                        Description="Automatically count playtime when registered games are launched outside Noxygen (disable to save background resources).">
+                        <labs:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE916;" />
+                        </labs:SettingsCard.HeaderIcon>
+
+                        <ToggleSwitch IsOn="{x:Bind ViewModel.TrackExternalGameLaunches, Mode=TwoWay}" />
                     </labs:SettingsCard>
                 </StackPanel>
 
