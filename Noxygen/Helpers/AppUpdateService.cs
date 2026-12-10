@@ -26,11 +26,18 @@ public sealed class AppUpdateService
     private const string GitHubOwner = "hxdd7";
     private const string GitHubRepo = "Noxygen";
 
+    // Prevents rapid repeated automatic startup checks across launches/re-checks
+    private static readonly TimeSpan StartupCheckCooldown = TimeSpan.FromMinutes(10);
+
     private static readonly HttpClient _httpClient = CreateHttpClient();
+    private static readonly SemaphoreSlim _checkLock = new(1, 1);
     private static readonly string UpdatesFolder = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Noxygen",
         "Updates");
+
+    private static bool _hasCheckedStartupThisSession;
+    private static DateTimeOffset _lastCheckUtc = DateTimeOffset.MinValue;
 
     public static AppUpdateInfo? LatestCachedUpdate { get; private set; }
     public static event Action<AppUpdateInfo>? UpdateAvailable;
@@ -71,67 +78,106 @@ public sealed class AppUpdateService
             : $"{current.Major}.{current.Minor}.0";
     }
 
-    public async Task<AppUpdateInfo> CheckForUpdatesAsync(CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Runs at most once per app session on startup (respecting cooldown).
+    /// </summary>
+    public async Task<AppUpdateInfo?> CheckForUpdatesOnStartupAsync(
+        bool raiseEventIfAvailable = true,
+        CancellationToken cancellationToken = default)
     {
-        string currentVersionStr = GetCurrentAppVersionString();
-        Version currentVersion = ParseCleanVersion(currentVersionStr);
-
-        string apiUrl = $"https://api.github.com/repos/{GitHubOwner}/{GitHubRepo}/releases/latest";
-        using var response = await _httpClient.GetAsync(apiUrl, cancellationToken);
-        response.EnsureSuccessStatusCode();
-
-        string json = await response.Content.ReadAsStringAsync(cancellationToken);
-        using var doc = JsonDocument.Parse(json);
-        var root = doc.RootElement;
-
-        string tagName = root.TryGetProperty("tag_name", out var tagProp) ? tagProp.GetString() ?? string.Empty : string.Empty;
-        string releaseName = root.TryGetProperty("name", out var nameProp) ? nameProp.GetString() ?? string.Empty : string.Empty;
-        string body = root.TryGetProperty("body", out var bodyProp) ? bodyProp.GetString() ?? string.Empty : string.Empty;
-        string htmlUrl = root.TryGetProperty("html_url", out var htmlProp) ? htmlProp.GetString() ?? string.Empty : string.Empty;
-
-        string latestVersionStr = NormalizeVersionTag(!string.IsNullOrWhiteSpace(tagName) ? tagName : releaseName);
-        Version latestVersion = ParseCleanVersion(latestVersionStr);
-
-        string installerUrl = string.Empty;
-        string installerName = string.Empty;
-
-        if (root.TryGetProperty("assets", out var assetsProp) && assetsProp.ValueKind == JsonValueKind.Array)
+        if (_hasCheckedStartupThisSession)
         {
-            foreach (var asset in assetsProp.EnumerateArray())
-            {
-                string assetName = asset.TryGetProperty("name", out var aName) ? aName.GetString() ?? string.Empty : string.Empty;
-                string downloadUrl = asset.TryGetProperty("browser_download_url", out var aUrl) ? aUrl.GetString() ?? string.Empty : string.Empty;
+            return LatestCachedUpdate;
+        }
 
-                if (assetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
-                    !string.IsNullOrWhiteSpace(downloadUrl))
+        if (DateTimeOffset.UtcNow - _lastCheckUtc < StartupCheckCooldown)
+        {
+            return LatestCachedUpdate;
+        }
+
+        _hasCheckedStartupThisSession = true;
+        return await CheckForUpdatesAsync(raiseEventIfAvailable, cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs on explicit user button click (no background polling or retry loop).
+    /// </summary>
+    public async Task<AppUpdateInfo> CheckForUpdatesAsync(
+        bool raiseEventIfAvailable = false,
+        CancellationToken cancellationToken = default)
+    {
+        await _checkLock.WaitAsync(cancellationToken);
+        try
+        {
+            _lastCheckUtc = DateTimeOffset.UtcNow;
+
+            string currentVersionStr = GetCurrentAppVersionString();
+            Version currentVersion = ParseCleanVersion(currentVersionStr);
+
+            string apiUrl = $"https://api.github.com/repos/{GitHubOwner}/{GitHubRepo}/releases/latest";
+            using var response = await _httpClient.GetAsync(apiUrl, cancellationToken);
+            response.EnsureSuccessStatusCode();
+
+            string json = await response.Content.ReadAsStringAsync(cancellationToken);
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+
+            string tagName = root.TryGetProperty("tag_name", out var tagProp) ? tagProp.GetString() ?? string.Empty : string.Empty;
+            string releaseName = root.TryGetProperty("name", out var nameProp) ? nameProp.GetString() ?? string.Empty : string.Empty;
+            string body = root.TryGetProperty("body", out var bodyProp) ? bodyProp.GetString() ?? string.Empty : string.Empty;
+            string htmlUrl = root.TryGetProperty("html_url", out var htmlProp) ? htmlProp.GetString() ?? string.Empty : string.Empty;
+
+            string latestVersionStr = NormalizeVersionTag(!string.IsNullOrWhiteSpace(tagName) ? tagName : releaseName);
+            Version latestVersion = ParseCleanVersion(latestVersionStr);
+
+            string installerUrl = string.Empty;
+            string installerName = string.Empty;
+
+            if (root.TryGetProperty("assets", out var assetsProp) && assetsProp.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var asset in assetsProp.EnumerateArray())
                 {
-                    installerName = assetName;
-                    installerUrl = downloadUrl;
-                    break;
+                    string assetName = asset.TryGetProperty("name", out var aName) ? aName.GetString() ?? string.Empty : string.Empty;
+                    string downloadUrl = asset.TryGetProperty("browser_download_url", out var aUrl) ? aUrl.GetString() ?? string.Empty : string.Empty;
+
+                    if (assetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+                        !string.IsNullOrWhiteSpace(downloadUrl))
+                    {
+                        installerName = assetName;
+                        installerUrl = downloadUrl;
+                        break;
+                    }
                 }
             }
+
+            bool isNewer = latestVersion > currentVersion;
+
+            var info = new AppUpdateInfo
+            {
+                IsUpdateAvailable = isNewer,
+                CurrentVersion = currentVersionStr,
+                LatestVersion = string.IsNullOrWhiteSpace(latestVersionStr) ? currentVersionStr : latestVersionStr,
+                ReleaseNotes = body,
+                InstallerDownloadUrl = installerUrl,
+                InstallerFileName = installerName,
+                ReleasePageUrl = htmlUrl
+            };
+
+            if (isNewer)
+            {
+                LatestCachedUpdate = info;
+                if (raiseEventIfAvailable)
+                {
+                    UpdateAvailable?.Invoke(info);
+                }
+            }
+
+            return info;
         }
-
-        bool isNewer = latestVersion > currentVersion;
-
-        var info = new AppUpdateInfo
+        finally
         {
-            IsUpdateAvailable = isNewer,
-            CurrentVersion = currentVersionStr,
-            LatestVersion = string.IsNullOrWhiteSpace(latestVersionStr) ? currentVersionStr : latestVersionStr,
-            ReleaseNotes = body,
-            InstallerDownloadUrl = installerUrl,
-            InstallerFileName = installerName,
-            ReleasePageUrl = htmlUrl
-        };
-
-        if (isNewer)
-        {
-            LatestCachedUpdate = info;
-            UpdateAvailable?.Invoke(info);
+            _checkLock.Release();
         }
-
-        return info;
     }
 
     public async Task<string> DownloadInstallerAsync(
@@ -146,7 +192,6 @@ public sealed class AppUpdateService
 
         Directory.CreateDirectory(UpdatesFolder);
 
-        // Clean up older installer files so local storage stays tidy
         foreach (var oldFile in Directory.GetFiles(UpdatesFolder, "*.exe"))
         {
             try { File.Delete(oldFile); } catch { }

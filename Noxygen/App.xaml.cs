@@ -112,16 +112,16 @@ public partial class App : Application
             MainWindow.Activate();
         }
 
-        // 5. Check for moved or deleted game executables and run non-blocking background startup tasks
+        // 5. Check for moved or deleted game executables and run single startup update check
         MainWindow.DispatcherQueue.TryEnqueue(async () =>
         {
             await Task.Delay(350);
             await CheckMissingGameExecutablesOnStartupAsync();
-            _ = Task.Run(RunBackgroundStartupTasksAsync);
+            _ = Task.Run(RunStartupUpdateCheckOnceAsync);
         });
     }
 
-    private async Task RunBackgroundStartupTasksAsync()
+    private async Task RunStartupUpdateCheckOnceAsync()
     {
         try
         {
@@ -129,9 +129,9 @@ public partial class App : Application
             await Task.Delay(2500);
 
             var updateService = new AppUpdateService();
-            var updateInfo = await updateService.CheckForUpdatesAsync();
+            var updateInfo = await updateService.CheckForUpdatesOnStartupAsync(raiseEventIfAvailable: true);
 
-            if (!updateInfo.IsUpdateAvailable || _hasPromptedStartupUpdate)
+            if (updateInfo == null || !updateInfo.IsUpdateAvailable || _hasPromptedStartupUpdate)
             {
                 return;
             }
@@ -145,7 +145,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[Background Update Check]: {ex.Message}");
+            Debug.WriteLine($"[Startup Update Check]: {ex.Message}");
         }
     }
 
