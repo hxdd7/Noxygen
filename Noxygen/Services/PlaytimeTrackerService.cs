@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Noxygen.Models;
 
@@ -15,19 +16,32 @@ public class PlaytimeTrackerService
         "Noxygen");
 
     private static readonly string FilePath = Path.Combine(FolderPath, "playtime_history.json");
+    private static readonly string BackupFilePath = Path.Combine(FolderPath, "playtime_history.bak.json");
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true
     };
 
+    private static readonly SemaphoreSlim _saveLock = new(1, 1);
+
     public async Task<List<PlaytimeSession>> LoadSessionsAsync()
     {
         try
         {
-            if (!File.Exists(FilePath)) return new List<PlaytimeSession>();
-            string json = await File.ReadAllTextAsync(FilePath);
-            return JsonSerializer.Deserialize<List<PlaytimeSession>>(json) ?? new List<PlaytimeSession>();
+            if (File.Exists(FilePath))
+            {
+                string json = await File.ReadAllTextAsync(FilePath);
+                return JsonSerializer.Deserialize<List<PlaytimeSession>>(json) ?? new List<PlaytimeSession>();
+            }
+
+            if (File.Exists(BackupFilePath))
+            {
+                string backupJson = await File.ReadAllTextAsync(BackupFilePath);
+                return JsonSerializer.Deserialize<List<PlaytimeSession>>(backupJson) ?? new List<PlaytimeSession>();
+            }
+
+            return new List<PlaytimeSession>();
         }
         catch
         {
@@ -37,18 +51,33 @@ public class PlaytimeTrackerService
 
     public async Task SaveSessionsAsync(IEnumerable<PlaytimeSession> sessions)
     {
-        if (!Directory.Exists(FolderPath))
+        await _saveLock.WaitAsync();
+        try
         {
-            Directory.CreateDirectory(FolderPath);
+            if (!Directory.Exists(FolderPath))
+            {
+                Directory.CreateDirectory(FolderPath);
+            }
+
+            var ordered = sessions
+                .Where(s => s != null && !string.IsNullOrWhiteSpace(s.GameTitle) && s.Duration.TotalMinutes >= 1)
+                .OrderBy(s => s.StartTime)
+                .ToList();
+
+            if (File.Exists(FilePath))
+            {
+                File.Copy(FilePath, BackupFilePath, overwrite: true);
+            }
+
+            string json = JsonSerializer.Serialize(ordered, JsonOptions);
+            string tempFilePath = FilePath + ".tmp";
+            await File.WriteAllTextAsync(tempFilePath, json);
+            File.Move(tempFilePath, FilePath, overwrite: true);
         }
-
-        var ordered = sessions
-            .Where(s => s != null && !string.IsNullOrWhiteSpace(s.GameTitle) && s.Duration.TotalMinutes >= 1)
-            .OrderBy(s => s.StartTime)
-            .ToList();
-
-        string json = JsonSerializer.Serialize(ordered, JsonOptions);
-        await File.WriteAllTextAsync(FilePath, json);
+        finally
+        {
+            _saveLock.Release();
+        }
     }
 
     public async Task LogSessionAsync(string gameTitle, DateTime startTime, DateTime endTime)

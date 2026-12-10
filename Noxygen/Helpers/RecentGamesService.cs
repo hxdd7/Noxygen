@@ -16,22 +16,27 @@ public static class RecentGamesService
         StorageDir,
         "recent_games.json");
 
+    private static readonly object _syncLock = new();
+
     public static List<string> GetRecentGames()
     {
-        try
+        lock (_syncLock)
         {
-            if (!File.Exists(RecentGamesFilePath))
+            try
             {
+                if (!File.Exists(RecentGamesFilePath))
+                {
+                    return new();
+                }
+
+                string json = File.ReadAllText(RecentGamesFilePath);
+                return JsonSerializer.Deserialize<List<string>>(json) ?? new();
+            }
+            catch
+            {
+                // Fallback on missing or corrupt json
                 return new();
             }
-
-            string json = File.ReadAllText(RecentGamesFilePath);
-            return JsonSerializer.Deserialize<List<string>>(json) ?? new();
-        }
-        catch
-        {
-            // Fallback on missing or corrupt json
-            return new();
         }
     }
 
@@ -39,29 +44,34 @@ public static class RecentGamesService
     {
         if (string.IsNullOrWhiteSpace(title)) return;
 
-        var recents = GetRecentGames();
-
-        // Remove duplicate if already exists so it bubbles to the top
-        recents.RemoveAll(t => string.Equals(t, title, StringComparison.OrdinalIgnoreCase));
-
-        // Insert at the beginning
-        recents.Insert(0, title);
-
-        // Keep only the last 3
-        if (recents.Count > 3)
+        lock (_syncLock)
         {
-            recents = recents.Take(3).ToList();
-        }
+            var recents = GetRecentGames();
 
-        try
-        {
-            Directory.CreateDirectory(StorageDir);
-            string json = JsonSerializer.Serialize(recents, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(RecentGamesFilePath, json);
-        }
-        catch
-        {
-            // Ignore write errors
+            // Remove duplicate if already exists so it bubbles to the top
+            recents.RemoveAll(t => string.Equals(t, title, StringComparison.OrdinalIgnoreCase));
+
+            // Insert at the beginning
+            recents.Insert(0, title);
+
+            // Keep only the last 3
+            if (recents.Count > 3)
+            {
+                recents = recents.Take(3).ToList();
+            }
+
+            try
+            {
+                Directory.CreateDirectory(StorageDir);
+                string json = JsonSerializer.Serialize(recents, new JsonSerializerOptions { WriteIndented = true });
+                string tempFilePath = RecentGamesFilePath + ".tmp";
+                File.WriteAllText(tempFilePath, json);
+                File.Move(tempFilePath, RecentGamesFilePath, overwrite: true);
+            }
+            catch
+            {
+                // Ignore write errors
+            }
         }
     }
 }

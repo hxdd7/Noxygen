@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Noxygen.Services;
@@ -16,6 +17,7 @@ public class LauncherDataService
         "Noxygen");
 
     private static readonly string FilePath = Path.Combine(FolderPath, "launchers_cache.json");
+    private static readonly SemaphoreSlim _saveLock = new(1, 1);
 
     public List<Launcher> LoadLaunchersSync()
     {
@@ -33,12 +35,19 @@ public class LauncherDataService
 
     public async Task SaveLaunchersAsync(List<Launcher> launchers)
     {
+        await _saveLock.WaitAsync();
         try
         {
             if (!Directory.Exists(FolderPath)) Directory.CreateDirectory(FolderPath);
             string json = JsonSerializer.Serialize(launchers, new JsonSerializerOptions { WriteIndented = true });
-            await File.WriteAllTextAsync(FilePath, json);
+            string tempFilePath = FilePath + ".tmp";
+            await File.WriteAllTextAsync(tempFilePath, json);
+            File.Move(tempFilePath, FilePath, overwrite: true);
         }
         catch { }
+        finally
+        {
+            _saveLock.Release();
+        }
     }
 }

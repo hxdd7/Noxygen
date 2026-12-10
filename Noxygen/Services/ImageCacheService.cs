@@ -11,7 +11,7 @@ public static class ImageCacheService
 {
     private static readonly HttpClient _httpClient = new();
     private static readonly string CacheFolder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "Noxygen",
         "ImageCache");
 
@@ -24,7 +24,7 @@ public static class ImageCacheService
     }
 
     /// <summary>
-    /// Downloads a web URL to the local ImageCache folder if it isn't already cached.
+    /// Downloads a web URL to the ImageCache folder if it isn't already cached.
     /// Returns the local file path on success, or the original input if it fails/is already local.
     /// </summary>
     public static async Task<string> EnsureCachedAsync(string inputUrl, string fallbackName = "image")

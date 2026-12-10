@@ -23,6 +23,7 @@ public partial class App : Application
     public static Window? MainWindow { get; private set; }
     public bool IsExitingApp { get; private set; }
     private bool _hasCheckedMissingExecutables;
+    private bool _hasPromptedStartupUpdate;
 
     public App()
     {
@@ -111,12 +112,86 @@ public partial class App : Application
             MainWindow.Activate();
         }
 
-        // 5. Check for moved or deleted game executables once UI elements can host dialogs
+        // 5. Check for moved or deleted game executables and run non-blocking background startup tasks
         MainWindow.DispatcherQueue.TryEnqueue(async () =>
         {
             await Task.Delay(350);
             await CheckMissingGameExecutablesOnStartupAsync();
+            _ = Task.Run(RunBackgroundStartupTasksAsync);
         });
+    }
+
+    private async Task RunBackgroundStartupTasksAsync()
+    {
+        try
+        {
+            // Small delay so initial library/UI rendering settles first
+            await Task.Delay(2500);
+
+            var updateService = new AppUpdateService();
+            var updateInfo = await updateService.CheckForUpdatesAsync();
+
+            if (!updateInfo.IsUpdateAvailable || _hasPromptedStartupUpdate)
+            {
+                return;
+            }
+
+            _hasPromptedStartupUpdate = true;
+
+            MainWindow?.DispatcherQueue.TryEnqueue(async () =>
+            {
+                await PromptUpdateAvailableAsync(updateService, updateInfo);
+            });
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[Background Update Check]: {ex.Message}");
+        }
+    }
+
+    private static async Task PromptUpdateAvailableAsync(AppUpdateService updateService, AppUpdateInfo updateInfo)
+    {
+        try
+        {
+            if (MainWindow?.Content is not FrameworkElement root || root.XamlRoot == null)
+            {
+                return;
+            }
+
+            bool hasDirectInstaller = !string.IsNullOrWhiteSpace(updateInfo.InstallerDownloadUrl);
+
+            var dialog = new ContentDialog
+            {
+                Title = $"Noxygen {updateInfo.LatestVersion} is Available",
+                Content = $"You are currently on version {updateInfo.CurrentVersion}.\n\n{(hasDirectInstaller ? "Would you like to download and install the update now? Your library and playtime history will be preserved." : "Open the GitHub release page to download the latest installer?")}",
+                PrimaryButtonText = hasDirectInstaller ? "Update Now" : "Open Release Page",
+                CloseButtonText = "Later",
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = root.XamlRoot
+            };
+
+            var result = await dialog.ShowAsync();
+            if (result != ContentDialogResult.Primary)
+            {
+                return;
+            }
+
+            if (!hasDirectInstaller)
+            {
+                if (!string.IsNullOrWhiteSpace(updateInfo.ReleasePageUrl))
+                {
+                    await Windows.System.Launcher.LaunchUriAsync(new Uri(updateInfo.ReleasePageUrl));
+                }
+                return;
+            }
+
+            string installerPath = await updateService.DownloadInstallerAsync(updateInfo);
+            AppUpdateService.LaunchInstallerAndExit(installerPath, silent: false);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[Startup Update Prompt Error]: {ex.Message}");
+        }
     }
 
     private async Task CheckMissingGameExecutablesOnStartupAsync()

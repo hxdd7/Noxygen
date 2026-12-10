@@ -28,6 +28,7 @@ public partial class SettingsViewModel : ObservableObject
     private readonly PlaytimeTrackerService _playtimeTrackerService = new();
     private readonly GameDataService _gameDataService = new();
     private readonly SteamMetadataService _steamMetadataService = new();
+    private readonly AppUpdateService _updateService = new();
 
     [ObservableProperty]
     private int _selectedThemeIndex;
@@ -40,6 +41,26 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _trackExternalGameLaunches = true;
+
+    [ObservableProperty]
+    private string _currentVersionDisplay = AppUpdateService.GetCurrentAppVersionString();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCheckForUpdates))]
+    private bool _isCheckingForUpdates;
+
+    [ObservableProperty]
+    private string _updateStatusText = "Check GitHub Releases for the latest version";
+
+    public bool CanCheckForUpdates => !IsCheckingForUpdates;
+
+    public SettingsViewModel()
+    {
+        if (AppUpdateService.LatestCachedUpdate is { IsUpdateAvailable: true } cached)
+        {
+            UpdateStatusText = $"Version {cached.LatestVersion} is available";
+        }
+    }
 
     private static string GetSettingsFilePath()
     {
@@ -76,7 +97,9 @@ public partial class SettingsViewModel : ObservableObject
         {
             string path = GetSettingsFilePath();
             string json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(path, json);
+            string tempPath = path + ".tmp";
+            File.WriteAllText(tempPath, json);
+            File.Move(tempPath, path, overwrite: true);
         }
         catch
         {
@@ -202,6 +225,84 @@ public partial class SettingsViewModel : ObservableObject
                 2 => ElementTheme.Dark,
                 _ => ElementTheme.Default
             };
+        }
+    }
+
+    [RelayCommand]
+    private async Task CheckForUpdatesAsync()
+    {
+        if (IsCheckingForUpdates) return;
+
+        IsCheckingForUpdates = true;
+        UpdateStatusText = "Checking for updates...";
+
+        try
+        {
+            var updateInfo = await _updateService.CheckForUpdatesAsync();
+
+            if (!updateInfo.IsUpdateAvailable)
+            {
+                UpdateStatusText = $"Up to date (v{updateInfo.CurrentVersion})";
+                await ShowMessageDialogAsync(
+                    "You're Up to Date",
+                    $"Noxygen {updateInfo.CurrentVersion} is the latest available version.");
+                return;
+            }
+
+            UpdateStatusText = $"Version {updateInfo.LatestVersion} is available";
+
+            if (App.MainWindow?.Content is not FrameworkElement root || root.XamlRoot == null)
+            {
+                return;
+            }
+
+            bool hasDirectInstaller = !string.IsNullOrWhiteSpace(updateInfo.InstallerDownloadUrl);
+
+            var dialog = new ContentDialog
+            {
+                Title = $"Update Available: v{updateInfo.LatestVersion}",
+                Content = $"Current version: {updateInfo.CurrentVersion}\nLatest version: {updateInfo.LatestVersion}\n\n{(hasDirectInstaller ? "Download and launch the installer now? Your game library and playtime history will be kept intact." : "Open the GitHub release page to download the latest installer?")}",
+                PrimaryButtonText = hasDirectInstaller ? "Download & Install" : "Open Release Page",
+                CloseButtonText = "Later",
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = root.XamlRoot
+            };
+
+            var decision = await dialog.ShowAsync();
+            if (decision != ContentDialogResult.Primary)
+            {
+                return;
+            }
+
+            if (!hasDirectInstaller)
+            {
+                if (!string.IsNullOrWhiteSpace(updateInfo.ReleasePageUrl))
+                {
+                    await Windows.System.Launcher.LaunchUriAsync(new Uri(updateInfo.ReleasePageUrl));
+                }
+                return;
+            }
+
+            UpdateStatusText = $"Downloading v{updateInfo.LatestVersion}...";
+            var progress = new Progress<double>(pct =>
+            {
+                UpdateStatusText = $"Downloading v{updateInfo.LatestVersion}... {pct:0}%";
+            });
+
+            string installerPath = await _updateService.DownloadInstallerAsync(updateInfo, progress);
+            UpdateStatusText = "Launching installer...";
+            AppUpdateService.LaunchInstallerAndExit(installerPath, silent: false);
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusText = "Could not check for updates";
+            await ShowMessageDialogAsync(
+                "Update Check Failed",
+                $"Unable to check or download updates right now:\n{ex.Message}");
+        }
+        finally
+        {
+            IsCheckingForUpdates = false;
         }
     }
 

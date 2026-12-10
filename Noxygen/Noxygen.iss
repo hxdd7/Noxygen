@@ -1,14 +1,17 @@
 [Setup]
 AppName=Noxygen
-AppVersion=2.0.3
+AppVersion=2.1.0
 DefaultDirName={autopf}\Noxygen
 DefaultGroupName=Noxygen
+UsePreviousAppDir=yes
+CloseApplications=yes
+RestartApplications=no
 SetupIconFile=Assets\Noxygen.ico
 UninstallDisplayIcon={app}\Noxygen.exe
 Compression=lzma2
 SolidCompression=yes
 OutputDir=publish\installer
-OutputBaseFilename=Noxygen_Setup_2.0.3
+OutputBaseFilename=Noxygen_Setup_2.1.0
 
 [Files]
 Source: "publish\win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

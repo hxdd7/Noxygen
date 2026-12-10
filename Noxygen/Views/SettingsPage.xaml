@@ -170,42 +170,59 @@
                            Style="{StaticResource BodyStrongTextBlockStyle}" 
                            Margin="0,0,0,8"/>
 
-                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        CornerRadius="4"
-                        Padding="14"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        Margin="0,0,0,0">
-                    <Grid VerticalAlignment="Center">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                <StackPanel Spacing="4">
+                    <!-- Check for Updates Card -->
+                    <labs:SettingsCard
+                        Header="App Updates"
+                        Description="{x:Bind ViewModel.UpdateStatusText, Mode=OneWay}">
+                        <labs:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE895;" />
+                        </labs:SettingsCard.HeaderIcon>
 
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                            <Grid VerticalAlignment="Center" HorizontalAlignment="Left">
-                                <StackPanel Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0">
-                                    <Border Width="24" Height="24">
-                                        <Image
-                                            x:Name="AboutIconImage"
-                                            Width="24"
-                                            Height="24"
-                                            Stretch="Fill"/>
-                                    </Border>
-                                </StackPanel>
+                        <Button
+                            Content="Check for Updates"
+                            Command="{x:Bind ViewModel.CheckForUpdatesCommand}"
+                            IsEnabled="{x:Bind ViewModel.CanCheckForUpdates, Mode=OneWay}"
+                            Width="180" />
+                    </labs:SettingsCard>
 
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="42,0,0,0">
-                                    <TextBlock Text="Noxygen" FontSize="14"/>
-                                    <TextBlock Text="© 2026 Hexedd7. All rights reserved." FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}"/>
-                                </StackPanel>
-                            </Grid>
-                        </StackPanel>
+                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            CornerRadius="4"
+                            Padding="14"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            Margin="0,0,0,0">
+                        <Grid VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
 
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
-                            <TextBlock Text="2.0.3" FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}"/>
-                        </StackPanel>
-                    </Grid>
-                </Border>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <Grid VerticalAlignment="Center" HorizontalAlignment="Left">
+                                    <StackPanel Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0">
+                                        <Border Width="24" Height="24">
+                                            <Image
+                                                x:Name="AboutIconImage"
+                                                Width="24"
+                                                Height="24"
+                                                Stretch="Fill"/>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="42,0,0,0">
+                                        <TextBlock Text="Noxygen" FontSize="14"/>
+                                        <TextBlock Text="© 2026 Hexedd7. All rights reserved." FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                <TextBlock Text="{x:Bind ViewModel.CurrentVersionDisplay, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </StackPanel>
 
             </StackPanel>
         </ScrollViewer>
