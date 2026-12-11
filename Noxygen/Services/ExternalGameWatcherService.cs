@@ -11,6 +11,8 @@ namespace Noxygen.Services;
 
 public sealed class ExternalGameWatcherService : IDisposable
 {
+    public static ExternalGameWatcherService Shared { get; } = new();
+
     private readonly TimeSpan _pollInterval = TimeSpan.FromSeconds(5);
     private readonly TimeSpan _minimumSessionDuration = TimeSpan.FromSeconds(10);
     private readonly Dictionary<string, DateTime> _activeSessions = new(StringComparer.OrdinalIgnoreCase);
@@ -24,28 +26,31 @@ public sealed class ExternalGameWatcherService : IDisposable
 
     public bool IsRunning => _loopTask != null && !_loopTask.IsCompleted;
 
-    public void MarkGameTrackedInApp(Game? game)
+    public void MarkGameTrackedInApp(Game? game, string? extraProcessName = null)
     {
         if (game == null) return;
-        string key = GetGameKey(game);
-        if (string.IsNullOrWhiteSpace(key)) return;
 
         lock (_lock)
         {
-            _inAppTrackedKeys.Add(key);
-            _activeSessions.Remove(key);
+            foreach (string key in GetAllGameKeys(game, extraProcessName))
+            {
+                _inAppTrackedKeys.Add(key);
+                _activeSessions.Remove(key);
+            }
         }
     }
 
-    public void UnmarkGameTrackedInApp(Game? game)
+    public void UnmarkGameTrackedInApp(Game? game, string? extraProcessName = null)
     {
         if (game == null) return;
-        string key = GetGameKey(game);
-        if (string.IsNullOrWhiteSpace(key)) return;
 
         lock (_lock)
         {
-            _inAppTrackedKeys.Remove(key);
+            foreach (string key in GetAllGameKeys(game, extraProcessName))
+            {
+                _inAppTrackedKeys.Remove(key);
+                _activeSessions.Remove(key);
+            }
         }
     }
 
@@ -115,17 +120,28 @@ public sealed class ExternalGameWatcherService : IDisposable
 
     private void Tick(IReadOnlyList<Game> games)
     {
-        var candidates = games
-            .Where(g => g != null && !string.IsNullOrWhiteSpace(g.ExecutablePath))
-            .Select(g => new
+        var candidates = new List<(Game Game, string ProcessName, string FullExePath, string InstallDir, string CanonicalKey)>();
+
+        foreach (var g in games.Where(g => g != null && !string.IsNullOrWhiteSpace(g.ExecutablePath)))
+        {
+            string canonicalKey = GetPrimaryGameKey(g);
+            string fullExe = NormalizePath(g.ExecutablePath);
+            string installDir = NormalizePath(g.InstallPath);
+            string primaryProc = Path.GetFileNameWithoutExtension(g.ExecutablePath);
+
+            if (!string.IsNullOrWhiteSpace(primaryProc))
             {
-                Game = g,
-                ProcessName = Path.GetFileNameWithoutExtension(g.ExecutablePath),
-                FullExePath = NormalizePath(g.ExecutablePath),
-                InstallDir = NormalizePath(g.InstallPath)
-            })
-            .Where(x => !string.IsNullOrWhiteSpace(x.ProcessName))
-            .ToList();
+                candidates.Add((g, primaryProc, fullExe, installDir, canonicalKey));
+            }
+
+            foreach (string aliasProc in GetAliasProcessNames(g))
+            {
+                if (!string.Equals(aliasProc, primaryProc, StringComparison.OrdinalIgnoreCase))
+                {
+                    candidates.Add((g, aliasProc, fullExe, installDir, canonicalKey));
+                }
+            }
+        }
 
         if (candidates.Count == 0) return;
 
@@ -149,24 +165,26 @@ public sealed class ExternalGameWatcherService : IDisposable
                 {
                     using (proc)
                     {
-                        var matched = MatchProcess(proc, group.Select(x => (x.Game, x.FullExePath, x.InstallDir)).ToList());
+                        var matched = MatchProcess(
+                            proc,
+                            group.Select(x => (x.Game, x.FullExePath, x.InstallDir)).ToList());
                         if (matched == null) continue;
 
-                        string key = GetGameKey(matched);
+                        string canonicalKey = GetPrimaryGameKey(matched);
 
                         lock (_lock)
                         {
-                            if (_inAppTrackedKeys.Contains(key))
+                            if (IsTrackedInAppLocked(matched, group.Key))
                             {
-                                _activeSessions.Remove(key);
+                                _activeSessions.Remove(canonicalKey);
                                 continue;
                             }
 
-                            runningKeys.Add(key);
+                            runningKeys.Add(canonicalKey);
 
-                            if (!_activeSessions.ContainsKey(key))
+                            if (!_activeSessions.ContainsKey(canonicalKey))
                             {
-                                _activeSessions[key] = DateTime.UtcNow;
+                                _activeSessions[canonicalKey] = DateTime.UtcNow;
                             }
                         }
                     }
@@ -204,11 +222,42 @@ public sealed class ExternalGameWatcherService : IDisposable
 
         foreach (var (key, startUtc) in exitedSessions)
         {
-            var game = games.FirstOrDefault(g => string.Equals(GetGameKey(g), key, StringComparison.OrdinalIgnoreCase));
+            var game = games.FirstOrDefault(g => string.Equals(GetPrimaryGameKey(g), key, StringComparison.OrdinalIgnoreCase));
             if (game != null)
             {
                 ExternalSessionRecorded?.Invoke(game, startUtc, nowUtc);
             }
+        }
+    }
+
+    private bool IsTrackedInAppLocked(Game game, string currentProcessName)
+    {
+        if (!string.IsNullOrWhiteSpace(currentProcessName) &&
+            _inAppTrackedKeys.Contains($"proc:{currentProcessName}"))
+        {
+            return true;
+        }
+
+        foreach (string key in GetAllGameKeys(game, currentProcessName))
+        {
+            if (_inAppTrackedKeys.Contains(key))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static IEnumerable<string> GetAliasProcessNames(Game game)
+    {
+        string combined = $"{game.Title} {game.ExecutablePath} {game.InstallPath}";
+        if (combined.Contains("GTA", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("GTAV", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("Grand Theft Auto", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return "GTA5";
+            yield return "GTA5_Enhanced";
         }
     }
 
@@ -239,11 +288,11 @@ public sealed class ExternalGameWatcherService : IDisposable
                 normRunning.StartsWith(e.InstallDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
             if (inInstallFolder.Game != null) return inInstallFolder.Game;
 
-            return null;
+            return entries.Count == 1 ? entries[0].Game : null;
         }
         catch
         {
-            // Protected/elevated processes can deny MainModule access
+            // Protected/elevated processes (such as Rockstar/GTA) often deny MainModule access
             return entries.Count == 1 ? entries[0].Game : null;
         }
     }
@@ -261,11 +310,44 @@ public sealed class ExternalGameWatcherService : IDisposable
         }
     }
 
-    private static string GetGameKey(Game game)
+    private static string GetPrimaryGameKey(Game game)
     {
         return !string.IsNullOrWhiteSpace(game.ExecutablePath)
             ? NormalizePath(game.ExecutablePath)
             : game.Title;
+    }
+
+    private static IEnumerable<string> GetAllGameKeys(Game game, string? extraProcessName)
+    {
+        string primary = GetPrimaryGameKey(game);
+        if (!string.IsNullOrWhiteSpace(primary))
+        {
+            yield return primary;
+        }
+
+        if (!string.IsNullOrWhiteSpace(game.Title))
+        {
+            yield return $"title:{game.Title.Trim()}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(game.ExecutablePath))
+        {
+            string exeProc = Path.GetFileNameWithoutExtension(game.ExecutablePath);
+            if (!string.IsNullOrWhiteSpace(exeProc))
+            {
+                yield return $"proc:{exeProc}";
+            }
+        }
+
+        foreach (string alias in GetAliasProcessNames(game))
+        {
+            yield return $"proc:{alias}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(extraProcessName))
+        {
+            yield return $"proc:{extraProcessName}";
+        }
     }
 
     public void Dispose()

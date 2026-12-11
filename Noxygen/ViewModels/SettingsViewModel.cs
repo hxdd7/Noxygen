@@ -56,6 +56,13 @@ public partial class SettingsViewModel : ObservableObject
 
     public SettingsViewModel()
     {
+        // Load persisted preferences into backing fields so ToggleSwitches/ComboBox
+        // reflect saved state without re-triggering side effects on construction
+        _selectedThemeIndex = GetSavedThemeIndex();
+        _minimizeOnGameLaunch = ShouldMinimizeOnGameLaunch();
+        _minimizeToTrayOnClose = ShouldMinimizeToTrayOnClose();
+        _trackExternalGameLaunches = ShouldTrackExternalGameLaunches();
+
         if (AppUpdateService.LatestCachedUpdate is { IsUpdateAvailable: true } cached)
         {
             UpdateStatusText = $"Version {cached.LatestVersion} is available";

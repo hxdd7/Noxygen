@@ -445,11 +445,15 @@ public partial class App : Application
     /// </summary>
     private async Task LaunchGameWhenAppIsOpenAsync(string title)
     {
+        string? trackedExeName = null;
+        Game? game = null;
+        bool markedInApp = false;
+
         try
         {
             var dataService = new GameDataService();
             var games = dataService.LoadGamesSync();
-            var game = games?.FirstOrDefault(g => string.Equals(g.Title, title, StringComparison.OrdinalIgnoreCase));
+            game = games?.FirstOrDefault(g => string.Equals(g.Title, title, StringComparison.OrdinalIgnoreCase));
 
             if (game == null) return;
 
@@ -463,6 +467,10 @@ public partial class App : Application
             string? epicAppId = IsEpicGame(game) ? ResolveEpicAppId(game) : null;
             bool isLauncherHandoff = isRiotLaunch || isRockstarLaunch || !string.IsNullOrEmpty(epicAppId);
             string? targetExeName = ResolveTrackedProcessName(game, isRiotLaunch, isRockstarLaunch, isLauncherHandoff);
+            trackedExeName = targetExeName;
+
+            ExternalGameWatcherService.Shared.MarkGameTrackedInApp(game, targetExeName);
+            markedInApp = true;
 
             if (string.Equals(game.Launcher, "Steam", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(game.AppId))
             {
@@ -508,55 +516,59 @@ public partial class App : Application
             {
                 var sessionStartTime = DateTime.Now;
                 launchedProcess.EnableRaisingEvents = true;
-                launchedProcess.Exited += async (s, args) =>
-                {
-                    var sessionEndTime = DateTime.Now;
-                    await playtimeTracker.LogSessionAsync(game.Title, sessionStartTime, sessionEndTime);
-                    RestoreWindow();
-                };
+                var exitTcs = new TaskCompletionSource();
+                launchedProcess.Exited += (s, args) => exitTcs.TrySetResult();
+                await exitTcs.Task;
+
+                var sessionEndTime = DateTime.Now;
+                await playtimeTracker.LogSessionAsync(game.Title, sessionStartTime, sessionEndTime);
+                RestoreWindow();
             }
             else if (!string.IsNullOrEmpty(targetExeName))
             {
-                _ = Task.Run(async () =>
+                await Task.Delay(isLauncherHandoff ? 8000 : 4000);
+
+                Process? gameProc = null;
+                while (true)
                 {
-                    await Task.Delay(isLauncherHandoff ? 8000 : 4000);
-
-                    Process? gameProc = null;
-                    while (true)
+                    var procs = Process.GetProcessesByName(targetExeName);
+                    if (procs.Length > 0)
                     {
-                        var procs = Process.GetProcessesByName(targetExeName);
-                        if (procs.Length > 0)
-                        {
-                            gameProc = procs[0];
-                            break;
-                        }
-                        await Task.Delay(2500);
+                        gameProc = procs[0];
+                        for (int i = 1; i < procs.Length; i++) procs[i].Dispose();
+                        break;
                     }
+                    await Task.Delay(2500);
+                }
 
-                    // Start counting playtime only when the actual game process launches
-                    var activeStartTime = DateTime.Now;
-                    gameProc.EnableRaisingEvents = true;
-                    var tcs = new TaskCompletionSource();
-                    gameProc.Exited += (s, e) => tcs.SetResult();
-                    await tcs.Task;
+                // Start counting playtime only when the actual game process launches
+                var activeStartTime = DateTime.Now;
+                gameProc.EnableRaisingEvents = true;
+                var tcs = new TaskCompletionSource();
+                gameProc.Exited += (s, e) => tcs.TrySetResult();
+                await tcs.Task;
+                gameProc.Dispose();
 
-                    var activeEndTime = DateTime.Now;
-                    await playtimeTracker.LogSessionAsync(game.Title, activeStartTime, activeEndTime);
-                    RestoreWindow();
-                });
+                var activeEndTime = DateTime.Now;
+                await playtimeTracker.LogSessionAsync(game.Title, activeStartTime, activeEndTime);
+                RestoreWindow();
             }
             else if (isLauncherHandoff)
             {
-                _ = Task.Run(async () =>
-                {
-                    await Task.Delay(15000);
-                    RestoreWindow();
-                });
+                await Task.Delay(15000);
+                RestoreWindow();
             }
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"[JumpList Launch Error]: {ex.Message}");
+        }
+        finally
+        {
+            if (markedInApp)
+            {
+                ExternalGameWatcherService.Shared.UnmarkGameTrackedInApp(game, trackedExeName);
+            }
         }
     }
 
