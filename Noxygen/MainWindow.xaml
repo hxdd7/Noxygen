@@ -83,7 +83,12 @@
             </NavigationView.AutoSuggestBox>
 
             <NavigationView.MenuItems>
-                <NavigationViewItem Content="Library" Icon="Library" Tag="LibraryPage" />
+                <NavigationViewItem Content="Library" Icon="Library" Tag="LibraryPage">
+                    <NavigationViewItem.InfoBadge>
+                        <InfoBadge Value="{x:Bind ViewModel.LibraryGameCount, Mode=OneWay}" />
+                    </NavigationViewItem.InfoBadge>
+                </NavigationViewItem>
+                
                 <NavigationViewItem Content="Statistics" Tag="StatsPage">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE9D2;" />

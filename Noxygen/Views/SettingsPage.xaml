@@ -72,7 +72,7 @@
                     <!-- Track External Game Launches -->
                     <labs:SettingsCard
                         Header="Track external game launches"
-                        Description="Automatically count playtime when registered games are launched outside Noxygen (disable to save background resources).">
+                        Description="Automatically count playtime when registered games are launched outside Noxygen.">
                         <labs:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE916;" />
                         </labs:SettingsCard.HeaderIcon>

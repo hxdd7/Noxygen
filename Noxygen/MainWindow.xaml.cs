@@ -242,7 +242,10 @@ public partial class MainWindow : Window
 
     public void RefreshGlobalGamesCache()
     {
-        _cachedGames = _dataService.LoadGamesSync();
+        _cachedGames = (_dataService.LoadGamesSync() ?? new List<Game>())
+            .Where(g => g != null && !string.IsNullOrWhiteSpace(g.Title))
+            .ToList();
+
         ViewModel.RefreshPinnedGames(_cachedGames);
 
         if (NavView != null)

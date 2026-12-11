@@ -13,16 +13,22 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool _hasPinnedGames;
 
+    [ObservableProperty]
+    private int _libraryGameCount;
+
     public void RefreshPinnedGames(IEnumerable<Game> allGames)
     {
         PinnedGames.Clear();
 
-        if (allGames != null)
+        var validGames = allGames?
+            .Where(g => g != null && !string.IsNullOrWhiteSpace(g.Title))
+            .ToList() ?? new List<Game>();
+
+        LibraryGameCount = validGames.Count;
+
+        foreach (var game in validGames.Where(g => g.IsPinned))
         {
-            foreach (var game in allGames.Where(g => g != null && g.IsPinned))
-            {
-                PinnedGames.Add(game);
-            }
+            PinnedGames.Add(game);
         }
 
         HasPinnedGames = PinnedGames.Count > 0;
