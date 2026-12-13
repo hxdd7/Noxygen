@@ -812,7 +812,9 @@ public partial class MainWindow : Window
         // 2. Toggle subtitle header visibility
         PinnedGamesHeader.Visibility = ViewModel.HasPinnedGames ? Visibility.Visible : Visibility.Collapsed;
 
-        // 3. Populate updated pinned games with their custom icons or fallback glyph
+        // 3. Populate updated pinned games in A -> Z order with their custom icons or fallback glyph
+        int insertIndex = NavView.MenuItems.IndexOf(PinnedGamesHeader) + 1;
+
         foreach (var game in ViewModel.PinnedGames)
         {
             if (game == null) continue;
@@ -848,11 +850,10 @@ public partial class MainWindow : Window
                 Icon = iconElement
             };
 
-            // Insert right after PinnedGamesHeader so temporary dynamic tabs stay at the bottom
-            int headerIndex = NavView.MenuItems.IndexOf(PinnedGamesHeader);
-            if (headerIndex >= 0)
+            // Insert in forward order right after PinnedGamesHeader so temporary dynamic tabs stay at the bottom
+            if (insertIndex > 0 && insertIndex <= NavView.MenuItems.Count)
             {
-                NavView.MenuItems.Insert(headerIndex + 1, navItem);
+                NavView.MenuItems.Insert(insertIndex++, navItem);
             }
             else
             {

@@ -1,5 +1,6 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using Noxygen.Models;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -26,7 +27,11 @@ public partial class MainViewModel : ObservableObject
 
         LibraryGameCount = validGames.Count;
 
-        foreach (var game in validGames.Where(g => g.IsPinned))
+        var sortedPinnedGames = validGames
+            .Where(g => g.IsPinned)
+            .OrderBy(g => g.Title.Trim(), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var game in sortedPinnedGames)
         {
             PinnedGames.Add(game);
         }
