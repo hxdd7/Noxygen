@@ -27,25 +27,31 @@
                 <TextBox x:Name="CompanyTextBox" PlaceholderText="e.g. CD Projekt Red"/>
             </StackPanel>
 
-            <!-- 3. Background Image URL -->
+            <!-- 3. Genre -->
+            <StackPanel Spacing="4">
+                <TextBlock Text="Genre" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                <TextBox x:Name="GenreTextBox" PlaceholderText="e.g. Action, RPG, Adventure"/>
+            </StackPanel>
+
+            <!-- 4. Background Image URL -->
             <StackPanel Spacing="4">
                 <TextBlock Text="Background Image URL" Style="{StaticResource BodyStrongTextBlockStyle}"/>
                 <TextBox x:Name="BackgroundUrlTextBox" PlaceholderText="https://..."/>
             </StackPanel>
 
-            <!-- 4. Cover Image URL -->
+            <!-- 5. Cover Image URL -->
             <StackPanel Spacing="4">
                 <TextBlock Text="Cover Art URL" Style="{StaticResource BodyStrongTextBlockStyle}"/>
                 <TextBox x:Name="CoverArtTextBox" PlaceholderText="https://..."/>
             </StackPanel>
 
-            <!-- 5. Icon URL -->
+            <!-- 6. Icon URL -->
             <StackPanel Spacing="4">
                 <TextBlock Text="Icon URL" Style="{StaticResource BodyStrongTextBlockStyle}"/>
                 <TextBox x:Name="IconUrlTextBox" PlaceholderText="https://..."/>
             </StackPanel>
 
-            <!-- 6. Executable Path (Read-Only) -->
+            <!-- 7. Executable Path (Read-Only) -->
             <StackPanel Spacing="4">
                 <TextBlock Text="Executable Path (Locked)" Style="{StaticResource BodyStrongTextBlockStyle}"/>
                 <TextBox x:Name="ExePathTextBox" IsReadOnly="True" Opacity="0.6"/>

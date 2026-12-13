@@ -30,6 +30,9 @@ public partial class LibraryViewModel : ObservableObject
     // Internal master list to preserve un-sorted state for quick filtering/sorting
     private readonly List<Game> _masterGameList = new();
 
+    private string _activeGenreFilter = string.Empty;
+    private string _activeLauncherFilter = string.Empty;
+
     public ObservableCollection<Game> DetectedGames { get; } = new();
 
     [ObservableProperty]
@@ -92,6 +95,36 @@ public partial class LibraryViewModel : ObservableObject
             System.Diagnostics.Debug.WriteLine($"[LibraryViewModel Sort Save] {ex.Message}");
         }
 
+        ApplySorting();
+    }
+
+    public void SetGenreFilter(string? genreTerm)
+    {
+        string normalized = string.IsNullOrWhiteSpace(genreTerm)
+            ? string.Empty
+            : genreTerm.Trim().TrimStart('#').Trim();
+
+        if (string.Equals(_activeGenreFilter, normalized, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _activeGenreFilter = normalized;
+        ApplySorting();
+    }
+
+    public void SetLauncherFilter(string? launcherTerm)
+    {
+        string normalized = string.IsNullOrWhiteSpace(launcherTerm)
+            ? string.Empty
+            : launcherTerm.Trim().TrimStart('@').Trim();
+
+        if (string.Equals(_activeLauncherFilter, normalized, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _activeLauncherFilter = normalized;
         ApplySorting();
     }
 
@@ -318,6 +351,40 @@ public partial class LibraryViewModel : ObservableObject
         await SaveAndSyncCacheAsync();
     }
 
+    private static bool MatchesGenre(Game game, string genreFilter)
+    {
+        if (string.IsNullOrWhiteSpace(genreFilter))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(game.Genre))
+        {
+            return false;
+        }
+
+        var tags = game.Genre
+            .Split(new[] { ',', ';', '|' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => t.Trim())
+            .Where(t => !string.IsNullOrWhiteSpace(t));
+
+        return tags.Any(t => t.Contains(genreFilter, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool MatchesLauncher(Game game, string launcherFilter)
+    {
+        if (string.IsNullOrWhiteSpace(launcherFilter))
+        {
+            return true;
+        }
+
+        string launcherLabel = string.IsNullOrWhiteSpace(game.Launcher)
+            ? "Custom"
+            : game.Launcher.Trim();
+
+        return launcherLabel.Contains(launcherFilter, StringComparison.OrdinalIgnoreCase);
+    }
+
     private void ApplySorting()
     {
         if (_masterGameList == null || !_masterGameList.Any())
@@ -326,16 +393,19 @@ public partial class LibraryViewModel : ObservableObject
             return;
         }
 
-        var validGames = _masterGameList.Where(g => g != null);
+        var filteredGames = _masterGameList
+            .Where(g => g != null &&
+                        MatchesGenre(g, _activeGenreFilter) &&
+                        MatchesLauncher(g, _activeLauncherFilter));
 
         IEnumerable<Game> sorted = SelectedSortOption switch
         {
-            GameSortOption.TitleAscending => validGames.OrderBy(g => g.Title ?? string.Empty),
-            GameSortOption.TitleDescending => validGames.OrderByDescending(g => g.Title ?? string.Empty),
-            GameSortOption.SizeDescending => validGames.OrderByDescending(g => g.InstalledSizeGb),
-            GameSortOption.SizeAscending => validGames.OrderBy(g => g.InstalledSizeGb),
-            GameSortOption.Launcher => validGames.OrderBy(g => g.Launcher ?? string.Empty).ThenBy(g => g.Title ?? string.Empty),
-            _ => validGames
+            GameSortOption.TitleAscending => filteredGames.OrderBy(g => g.Title ?? string.Empty),
+            GameSortOption.TitleDescending => filteredGames.OrderByDescending(g => g.Title ?? string.Empty),
+            GameSortOption.SizeDescending => filteredGames.OrderByDescending(g => g.InstalledSizeGb),
+            GameSortOption.SizeAscending => filteredGames.OrderBy(g => g.InstalledSizeGb),
+            GameSortOption.Launcher => filteredGames.OrderBy(g => g.Launcher ?? string.Empty).ThenBy(g => g.Title ?? string.Empty),
+            _ => filteredGames
         };
 
         DetectedGames.Clear();

@@ -450,6 +450,7 @@ public partial class SettingsViewModel : ObservableObject
                     InstalledSizeGb = g.InstalledSizeGb,
                     Launcher = g.Launcher,
                     Company = g.Company,
+                    Genre = g.Genre,
                     Description = g.Description,
                     IsPinned = g.IsPinned,
                     RunAsAdmin = g.RunAsAdmin,
@@ -516,6 +517,9 @@ public partial class SettingsViewModel : ObservableObject
 
             foreach (var imported in validImported)
             {
+                // Preserve any manually set Genre if Steam metadata does not return one
+                string preservedGenre = imported.Genre ?? string.Empty;
+
                 // Do not re-use exported image paths; fetch fresh metadata via Steam metadata service
                 imported.CoverArtUrl = string.Empty;
                 imported.BackgroundUrl = string.Empty;
@@ -571,6 +575,11 @@ public partial class SettingsViewModel : ObservableObject
                     System.Diagnostics.Debug.WriteLine($"[Import SteamMetadata] Failed for '{imported.Title}': {metaEx.Message}");
                 }
 
+                if (string.IsNullOrWhiteSpace(imported.Genre) && !string.IsNullOrWhiteSpace(preservedGenre))
+                {
+                    imported.Genre = preservedGenre;
+                }
+
                 newlyAddedOrUpdated.Add(imported);
             }
 
@@ -599,6 +608,7 @@ public partial class SettingsViewModel : ObservableObject
                     if (item.InstalledSizeGb > 0) existing.InstalledSizeGb = item.InstalledSizeGb;
                     if (!string.IsNullOrWhiteSpace(item.Launcher)) existing.Launcher = item.Launcher;
                     if (!string.IsNullOrWhiteSpace(item.Company)) existing.Company = item.Company;
+                    if (!string.IsNullOrWhiteSpace(item.Genre)) existing.Genre = item.Genre;
                     if (!string.IsNullOrWhiteSpace(item.Description)) existing.Description = item.Description;
                     if (!string.IsNullOrWhiteSpace(item.CoverArtUrl)) existing.CoverArtUrl = item.CoverArtUrl;
                     if (!string.IsNullOrWhiteSpace(item.BackgroundUrl)) existing.BackgroundUrl = item.BackgroundUrl;

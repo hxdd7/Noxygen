@@ -18,6 +18,7 @@ public sealed partial class EditGameDialog : ContentDialog
 
         // Populate editable metadata
         CompanyTextBox.Text = game.Company;
+        GenreTextBox.Text = game.Genre;
         CoverArtTextBox.Text = game.CoverArtUrl;
         BackgroundUrlTextBox.Text = game.BackgroundUrl;
         IconUrlTextBox.Text = game.IconUrl;
@@ -27,6 +28,7 @@ public sealed partial class EditGameDialog : ContentDialog
     {
         // Save ONLY allowed metadata properties (Title and Executable/Install paths are unmodified)
         _targetGame.Company = CompanyTextBox.Text.Trim();
+        _targetGame.Genre = GenreTextBox.Text.Trim();
         _targetGame.CoverArtUrl = CoverArtTextBox.Text.Trim();
         _targetGame.BackgroundUrl = BackgroundUrlTextBox.Text.Trim();
         _targetGame.IconUrl = IconUrlTextBox.Text.Trim();

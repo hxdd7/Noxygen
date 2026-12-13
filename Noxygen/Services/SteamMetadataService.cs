@@ -1,10 +1,12 @@
-﻿using System;
+﻿using Noxygen.Models;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web;
-using Noxygen.Models;
 
 namespace Noxygen.Services;
 
@@ -70,6 +72,12 @@ public class SteamMetadataService
                     game.Company = devs[0].GetString() ?? game.Company;
                 }
 
+                string? steamGenres = ExtractGenresString(data);
+                if (!string.IsNullOrWhiteSpace(steamGenres))
+                {
+                    game.Genre = steamGenres;
+                }
+
                 // Extract Steam description (stripping out any raw HTML formatting tags)
                 if (data.TryGetProperty("short_description", out var shortDesc))
                 {
@@ -87,6 +95,32 @@ public class SteamMetadataService
             // Fallback silently on network or parse failure, ensuring empty description
             game.Description = string.Empty;
         }
+    }
+
+    private static string? ExtractGenresString(JsonElement data)
+    {
+        if (!data.TryGetProperty("genres", out var genres) ||
+            genres.ValueKind != JsonValueKind.Array ||
+            genres.GetArrayLength() == 0)
+        {
+            return null;
+        }
+
+        var tagList = new List<string>();
+        foreach (var genreItem in genres.EnumerateArray())
+        {
+            if (genreItem.TryGetProperty("description", out var descProp))
+            {
+                string? tag = descProp.GetString()?.Trim();
+                if (!string.IsNullOrWhiteSpace(tag) &&
+                    !tagList.Contains(tag, StringComparer.OrdinalIgnoreCase))
+                {
+                    tagList.Add(tag);
+                }
+            }
+        }
+
+        return tagList.Count > 0 ? string.Join(", ", tagList) : null;
     }
 
     private static string? ExtractFirstScreenshotUrl(JsonElement data)

@@ -725,6 +725,7 @@ public sealed partial class GameDetailsPage : Page
 
             match.Title = targetInEdit.Title;
             match.Company = targetInEdit.Company;
+            match.Genre = targetInEdit.Genre;
             match.Description = targetInEdit.Description;
             match.Launcher = targetInEdit.Launcher;
             match.AppId = targetInEdit.AppId;

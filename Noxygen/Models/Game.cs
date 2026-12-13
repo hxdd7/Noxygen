@@ -49,6 +49,7 @@ public partial class Game : ObservableObject
     public string Launcher { get; set; } = "Custom";
 
     public string Company { get; set; } = string.Empty;
+    public string Genre { get; set; } = string.Empty;
     public string BackgroundUrl { get; set; } = string.Empty;
     public string CoverArtUrl { get; set; } = string.Empty;
     public string IconUrl { get; set; } = string.Empty;

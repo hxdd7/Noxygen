@@ -139,7 +139,7 @@ public partial class GameDetailViewModel : ObservableObject
         CoverArtSource = CreateSafeImageSource(game.CoverArtUrl);
 
         DeveloperText = string.IsNullOrWhiteSpace(game.Company) ? "Not specified" : game.Company.Trim();
-        GenreText = "Not specified";
+        GenreText = string.IsNullOrWhiteSpace(game.Genre) ? "Not specified" : game.Genre.Trim();
         GameVersionText = FormatInstalledSize(game.InstalledSizeGb);
         InstallationText = string.IsNullOrWhiteSpace(game.Launcher) ? "Not specified" : game.Launcher.Trim();
         DescriptionText = string.IsNullOrWhiteSpace(game.Description) ? "No description available for this game." : game.Description.Trim();

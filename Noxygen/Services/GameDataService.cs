@@ -79,7 +79,7 @@ public class GameDataService
             {
                 // Existing game -> update install/exe paths in case they moved, keep custom URLs
                 existing.InstallPath = string.IsNullOrWhiteSpace(scanned.InstallPath) ? existing.InstallPath : scanned.InstallPath;
-                existing.ExecutablePath = string.IsNullOrWhiteSpace(existing.ExecutablePath) ? scanned.ExecutablePath : scanned.ExecutablePath;
+                existing.ExecutablePath = string.IsNullOrWhiteSpace(existing.ExecutablePath) ? scanned.ExecutablePath : existing.ExecutablePath;
                 if (scanned.InstalledSizeGb > 0)
                 {
                     existing.InstalledSizeGb = scanned.InstalledSizeGb;
@@ -87,6 +87,9 @@ public class GameDataService
 
                 if (string.IsNullOrWhiteSpace(existing.SteamId))
                     existing.SteamId = scanned.SteamId;
+
+                if (string.IsNullOrWhiteSpace(existing.Genre) && !string.IsNullOrWhiteSpace(scanned.Genre))
+                    existing.Genre = scanned.Genre;
             }
         }
 

@@ -85,9 +85,48 @@ public sealed partial class LibraryPage : Page
         UpdateCardWidths(GetAvailableGridWidth());
     }
 
+    public void ApplyGenreFilterFromSearch(string? genreQuery)
+    {
+        string term = string.IsNullOrWhiteSpace(genreQuery)
+            ? string.Empty
+            : genreQuery.Trim().TrimStart('#').Trim();
+
+        ViewModel.SetGenreFilter(term);
+        UpdateCardWidths(GetAvailableGridWidth());
+    }
+
+    public void ApplyLauncherFilterFromSearch(string? launcherQuery)
+    {
+        string term = string.IsNullOrWhiteSpace(launcherQuery)
+            ? string.Empty
+            : launcherQuery.Trim().TrimStart('@').Trim();
+
+        ViewModel.SetLauncherFilter(term);
+        UpdateCardWidths(GetAvailableGridWidth());
+    }
+
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+
+        string? genreParam = null;
+        string? launcherParam = null;
+
+        if (e.Parameter is string strParam)
+        {
+            string trimmed = strParam.Trim();
+            if (trimmed.StartsWith("#"))
+            {
+                genreParam = trimmed;
+            }
+            else if (trimmed.StartsWith("@"))
+            {
+                launcherParam = trimmed;
+            }
+        }
+
+        ViewModel.SetGenreFilter(genreParam?.TrimStart('#').Trim());
+        ViewModel.SetLauncherFilter(launcherParam?.TrimStart('@').Trim());
         await RefreshFromCacheAsync();
     }
 
@@ -186,7 +225,6 @@ public sealed partial class LibraryPage : Page
 
         return null;
     }
-
 
     private async void ContextEditGame_Click(object sender, RoutedEventArgs e)
     {

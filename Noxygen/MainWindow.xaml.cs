@@ -3,6 +3,8 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using Noxygen.Helpers;
@@ -31,6 +33,18 @@ public partial class MainWindow : Window
     private SystemTrayHelper? _trayHelper;
     private ExternalGameWatcherService? _externalGameWatcher;
 
+    private static readonly string[] SearchPlaceholders =
+    {
+        "Search Games",
+        "#Genre",
+        "@Launcher"
+    };
+
+    private DispatcherTimer? _placeholderCycleTimer;
+    private Storyboard? _activePlaceholderStoryboard;
+    private int _placeholderIndex;
+    private bool _isPlaceholderTransitioning;
+
     // Dynamic game sidebar tab
     private NavigationViewItem? _dynamicGameNavItem;
 
@@ -56,6 +70,8 @@ public partial class MainWindow : Window
 
         Closed += (_, _) =>
         {
+            StopPlaceholderCycleTimer();
+            _placeholderCycleTimer = null;
             DisposeExternalGameWatcher();
             DisposeTrayIcon();
         };
@@ -384,24 +400,224 @@ public partial class MainWindow : Window
         }
     }
 
-    private void NavigateToPage(Type pageType)
+    private void NavigateToPage(Type pageType, object? parameter = null)
     {
         if (ContentFrame.CurrentSourcePageType != pageType)
         {
-            ContentFrame.Navigate(pageType);
+            ContentFrame.Navigate(pageType, parameter);
+        }
+        else if (ContentFrame.Content is LibraryPage libraryPage)
+        {
+            string? paramStr = parameter?.ToString();
+            if (!string.IsNullOrWhiteSpace(paramStr) && paramStr.TrimStart().StartsWith("@"))
+            {
+                libraryPage.ApplyLauncherFilterFromSearch(paramStr);
+            }
+            else
+            {
+                libraryPage.ApplyGenreFilterFromSearch(paramStr);
+            }
         }
     }
 
     #region Global Search Handlers
+    private void EnsurePlaceholderCycleTimer()
+    {
+        if (_placeholderCycleTimer != null) return;
+
+        _placeholderCycleTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(4.2)
+        };
+        _placeholderCycleTimer.Tick += PlaceholderCycleTimer_Tick;
+    }
+
+    private void StopPlaceholderCycleTimer()
+    {
+        _placeholderCycleTimer?.Stop();
+        _isPlaceholderTransitioning = false;
+
+        _activePlaceholderStoryboard?.Stop();
+        _activePlaceholderStoryboard = null;
+
+        if (NavSearchBox != null)
+        {
+            var placeholderElement = FindPlaceholderElement(NavSearchBox);
+            if (placeholderElement != null)
+            {
+                placeholderElement.Opacity = 1.0;
+            }
+        }
+    }
+
+    private void NavSearchBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        EnsurePlaceholderCycleTimer();
+        _placeholderCycleTimer?.Start();
+    }
+
+    private void NavSearchBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        StopPlaceholderCycleTimer();
+    }
+
+    private void PlaceholderCycleTimer_Tick(object? sender, object e)
+    {
+        if (_isPlaceholderTransitioning || NavSearchBox == null) return;
+
+        _isPlaceholderTransitioning = true;
+        int nextIndex = (_placeholderIndex + 1) % SearchPlaceholders.Length;
+        string nextText = SearchPlaceholders[nextIndex];
+
+        var placeholderElement = FindPlaceholderElement(NavSearchBox);
+        if (placeholderElement == null)
+        {
+            _placeholderIndex = nextIndex;
+            NavSearchBox.PlaceholderText = nextText;
+            _isPlaceholderTransitioning = false;
+            return;
+        }
+
+        _activePlaceholderStoryboard?.Stop();
+
+        var fadeOut = new DoubleAnimation
+        {
+            From = placeholderElement.Opacity,
+            To = 0.0,
+            Duration = new Duration(TimeSpan.FromMilliseconds(320)),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
+            EnableDependentAnimation = false
+        };
+
+        var outStoryboard = new Storyboard();
+        outStoryboard.Children.Add(fadeOut);
+        Storyboard.SetTarget(fadeOut, placeholderElement);
+        Storyboard.SetTargetProperty(fadeOut, "Opacity");
+        _activePlaceholderStoryboard = outStoryboard;
+
+        outStoryboard.Completed += (_, _) =>
+        {
+            placeholderElement.Opacity = 0.0;
+            _placeholderIndex = nextIndex;
+            NavSearchBox.PlaceholderText = nextText;
+
+            var fadeIn = new DoubleAnimation
+            {
+                From = 0.0,
+                To = 1.0,
+                Duration = new Duration(TimeSpan.FromMilliseconds(360)),
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                EnableDependentAnimation = false
+            };
+
+            var inStoryboard = new Storyboard();
+            inStoryboard.Children.Add(fadeIn);
+            Storyboard.SetTarget(fadeIn, placeholderElement);
+            Storyboard.SetTargetProperty(fadeIn, "Opacity");
+            _activePlaceholderStoryboard = inStoryboard;
+
+            inStoryboard.Completed += (_, _) =>
+            {
+                placeholderElement.Opacity = 1.0;
+                _activePlaceholderStoryboard = null;
+                _isPlaceholderTransitioning = false;
+            };
+
+            inStoryboard.Begin();
+        };
+
+        outStoryboard.Begin();
+    }
+
+    private static FrameworkElement? FindPlaceholderElement(DependencyObject parent)
+    {
+        int count = VisualTreeHelper.GetChildrenCount(parent);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is FrameworkElement fe &&
+                (string.Equals(fe.Name, "PlaceholderTextContentPresenter", StringComparison.Ordinal) ||
+                 string.Equals(fe.Name, "PlaceholderTextBlock", StringComparison.Ordinal)))
+            {
+                return fe;
+            }
+
+            var nested = FindPlaceholderElement(child);
+            if (nested != null)
+            {
+                return nested;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsPrefixedQuery(string text, char prefix, out string term)
+    {
+        term = string.Empty;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        string trimmed = text.Trim();
+        if (trimmed.Length == 0 || trimmed[0] != prefix)
+        {
+            return false;
+        }
+
+        term = trimmed.Substring(1).Trim();
+        return true;
+    }
+
+    private static IEnumerable<string> ExtractGenreTags(Game game)
+    {
+        if (string.IsNullOrWhiteSpace(game.Genre))
+        {
+            return Enumerable.Empty<string>();
+        }
+
+        return game.Genre
+            .Split(new[] { ',', ';', '|' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(g => g.Trim())
+            .Where(g => !string.IsNullOrWhiteSpace(g));
+    }
+
+    private static string GetNormalizedLauncherLabel(Game game)
+    {
+        return string.IsNullOrWhiteSpace(game.Launcher) ? "Custom" : game.Launcher.Trim();
+    }
+
+    private void NavigateLibraryWithSearchFilter(string filterToken)
+    {
+        RemoveGameDetailsTab();
+
+        var libraryItem = NavView.MenuItems
+            .OfType<NavigationViewItem>()
+            .FirstOrDefault(item => item.Tag?.ToString() == "LibraryPage");
+
+        if (libraryItem != null)
+        {
+            NavView.SelectedItem = libraryItem;
+        }
+
+        NavigateToPage(typeof(LibraryPage), filterToken);
+    }
+
     private void NavSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
         if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
         {
-            string query = sender.Text.Trim();
+            string rawText = sender.Text;
 
-            if (string.IsNullOrWhiteSpace(query))
+            if (string.IsNullOrWhiteSpace(rawText))
             {
                 sender.ItemsSource = null;
+                if (ContentFrame.Content is LibraryPage libraryPage)
+                {
+                    libraryPage.ApplyGenreFilterFromSearch(null);
+                    libraryPage.ApplyLauncherFilterFromSearch(null);
+                }
                 return;
             }
 
@@ -410,6 +626,35 @@ public partial class MainWindow : Window
                 RefreshGlobalGamesCache();
             }
 
+            if (IsPrefixedQuery(rawText, '#', out string genreTerm))
+            {
+                sender.ItemsSource = _cachedGames
+                    .SelectMany(ExtractGenreTags)
+                    .Where(tag => string.IsNullOrEmpty(genreTerm) ||
+                                  tag.Contains(genreTerm, StringComparison.OrdinalIgnoreCase))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(tag => tag, StringComparer.OrdinalIgnoreCase)
+                    .Select(tag => $"#{tag}")
+                    .Take(8)
+                    .ToList();
+                return;
+            }
+
+            if (IsPrefixedQuery(rawText, '@', out string launcherTerm))
+            {
+                sender.ItemsSource = _cachedGames
+                    .Select(GetNormalizedLauncherLabel)
+                    .Where(launcher => string.IsNullOrEmpty(launcherTerm) ||
+                                       launcher.Contains(launcherTerm, StringComparison.OrdinalIgnoreCase))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(launcher => launcher, StringComparer.OrdinalIgnoreCase)
+                    .Select(launcher => $"@{launcher}")
+                    .Take(8)
+                    .ToList();
+                return;
+            }
+
+            string query = rawText.Trim();
             sender.ItemsSource = _cachedGames
                 .Where(g => g.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
                 .Select(g => g.Title)
@@ -420,23 +665,53 @@ public partial class MainWindow : Window
 
     private void NavSearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
     {
-        if (args.SelectedItem is string chosenTitle)
+        if (args.SelectedItem is string chosenText)
         {
-            sender.Text = chosenTitle;
+            sender.Text = chosenText;
         }
     }
 
     private void NavSearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
-        if (!string.IsNullOrWhiteSpace(args.QueryText))
+        string queryText = args.QueryText?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(queryText))
         {
-            var matchedGame = _cachedGames.FirstOrDefault(g =>
-                g.Title.Equals(args.QueryText, StringComparison.OrdinalIgnoreCase));
+            return;
+        }
 
-            if (matchedGame != null)
+        if (_cachedGames.Count == 0)
+        {
+            RefreshGlobalGamesCache();
+        }
+
+        if (IsPrefixedQuery(queryText, '#', out string genreTerm))
+        {
+            if (string.IsNullOrWhiteSpace(genreTerm))
             {
-                OpenGameDetailsTab(matchedGame);
+                return;
             }
+
+            NavigateLibraryWithSearchFilter($"#{genreTerm}");
+            return;
+        }
+
+        if (IsPrefixedQuery(queryText, '@', out string launcherTerm))
+        {
+            if (string.IsNullOrWhiteSpace(launcherTerm))
+            {
+                return;
+            }
+
+            NavigateLibraryWithSearchFilter($"@{launcherTerm}");
+            return;
+        }
+
+        var matchedGame = _cachedGames.FirstOrDefault(g =>
+            g.Title.Equals(queryText, StringComparison.OrdinalIgnoreCase));
+
+        if (matchedGame != null)
+        {
+            OpenGameDetailsTab(matchedGame);
         }
     }
     #endregion

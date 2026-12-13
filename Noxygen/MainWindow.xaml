@@ -75,8 +75,10 @@
             <NavigationView.AutoSuggestBox>
                 <AutoSuggestBox
                     x:Name="NavSearchBox"
-                    PlaceholderText="Search games..."
+                    PlaceholderText="Search Games"
                     QueryIcon="Find"
+                    GotFocus="NavSearchBox_GotFocus"
+                    LostFocus="NavSearchBox_LostFocus"
                     TextChanged="NavSearchBox_TextChanged"
                     SuggestionChosen="NavSearchBox_SuggestionChosen"
                     QuerySubmitted="NavSearchBox_QuerySubmitted" />
