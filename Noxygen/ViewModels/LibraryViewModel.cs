@@ -32,6 +32,7 @@ public partial class LibraryViewModel : ObservableObject
 
     private string _activeGenreFilter = string.Empty;
     private string _activeLauncherFilter = string.Empty;
+    private string _activeSearchFilter = string.Empty;
 
     public ObservableCollection<Game> DetectedGames { get; } = new();
 
@@ -125,6 +126,21 @@ public partial class LibraryViewModel : ObservableObject
         }
 
         _activeLauncherFilter = normalized;
+        ApplySorting();
+    }
+
+    public void SetSearchFilter(string? searchTerm)
+    {
+        string normalized = string.IsNullOrWhiteSpace(searchTerm)
+            ? string.Empty
+            : searchTerm.Trim();
+
+        if (string.Equals(_activeSearchFilter, normalized, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _activeSearchFilter = normalized;
         ApplySorting();
     }
 
@@ -396,7 +412,10 @@ public partial class LibraryViewModel : ObservableObject
         var filteredGames = _masterGameList
             .Where(g => g != null &&
                         MatchesGenre(g, _activeGenreFilter) &&
-                        MatchesLauncher(g, _activeLauncherFilter));
+                        MatchesLauncher(g, _activeLauncherFilter) &&
+                        (string.IsNullOrWhiteSpace(_activeSearchFilter) ||
+                         (!string.IsNullOrWhiteSpace(g.Title) &&
+                          g.Title.Contains(_activeSearchFilter, StringComparison.OrdinalIgnoreCase))));
 
         IEnumerable<Game> sorted = SelectedSortOption switch
         {

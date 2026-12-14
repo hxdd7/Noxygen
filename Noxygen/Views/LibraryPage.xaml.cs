@@ -1,3 +1,5 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
@@ -5,11 +7,13 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Microsoft.Windows.AppLifecycle;
+using Noxygen.Helpers;
 using Noxygen.Models;
 using Noxygen.Services;
 using Noxygen.ViewModels;
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -105,12 +109,25 @@ public sealed partial class LibraryPage : Page
         UpdateCardWidths(GetAvailableGridWidth());
     }
 
+    public void ApplySearchFilterFromSearch(string? searchQuery)
+    {
+        string term = string.IsNullOrWhiteSpace(searchQuery)
+            ? string.Empty
+            : (searchQuery.StartsWith("search:", StringComparison.OrdinalIgnoreCase)
+                ? searchQuery.Substring("search:".Length).Trim()
+                : searchQuery.Trim());
+
+        ViewModel.SetSearchFilter(term);
+        UpdateCardWidths(GetAvailableGridWidth());
+    }
+
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
 
         string? genreParam = null;
         string? launcherParam = null;
+        string? searchParam = null;
 
         if (e.Parameter is string strParam)
         {
@@ -123,10 +140,15 @@ public sealed partial class LibraryPage : Page
             {
                 launcherParam = trimmed;
             }
+            else if (trimmed.StartsWith("search:", StringComparison.OrdinalIgnoreCase))
+            {
+                searchParam = trimmed.Substring("search:".Length).Trim();
+            }
         }
 
         ViewModel.SetGenreFilter(genreParam?.TrimStart('#').Trim());
         ViewModel.SetLauncherFilter(launcherParam?.TrimStart('@').Trim());
+        ViewModel.SetSearchFilter(searchParam);
         await RefreshFromCacheAsync();
     }
 

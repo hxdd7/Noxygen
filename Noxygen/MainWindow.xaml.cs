@@ -1,3 +1,5 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Composition.SystemBackdrops;
@@ -15,11 +17,14 @@ using Noxygen.Services;
 using Noxygen.ViewModels;
 using Noxygen.Views;
 using System;
-using System.IO;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading.Tasks;
 using Windows.UI.StartScreen;
 using WinRT;
 using WinRT.Interop;
@@ -367,36 +372,56 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Creates and shows the dynamic navigation tab with game title and custom cover image icon.
+    /// Creates and shows the dynamic navigation tab with game title and icon.
     /// </summary>
     public void OpenGameDetailsTab(Game game)
     {
         if (game == null) return;
 
-        // Remove existing item if present
+        // Check if this game already exists as a pinned sidebar item
+        var existingPinnedItem = NavView.MenuItems
+            .OfType<NavigationViewItem>()
+            .FirstOrDefault(item =>
+                item != _dynamicGameNavItem &&
+                item.Tag is Game pinnedGame &&
+                (ReferenceEquals(pinnedGame, game) ||
+                 (string.Equals(pinnedGame.Title, game.Title, StringComparison.OrdinalIgnoreCase) &&
+                  string.Equals(pinnedGame.Launcher ?? string.Empty, game.Launcher ?? string.Empty, StringComparison.OrdinalIgnoreCase))));
+
+        if (existingPinnedItem != null)
+        {
+            RemoveGameDetailsTab();
+            NavView.SelectedItem = existingPinnedItem;
+            ContentFrame.Navigate(typeof(GameDetailsPage), existingPinnedItem.Tag as Game ?? game);
+            return;
+        }
+
         if (_dynamicGameNavItem != null)
         {
             NavView.MenuItems.Remove(_dynamicGameNavItem);
             _dynamicGameNavItem = null;
         }
 
-        // Build image icon
-        IconElement iconElement;
-        string imagePath = !string.IsNullOrWhiteSpace(game.CoverArtUrl) ? game.CoverArtUrl : game.BackgroundUrl;
+        IconElement iconElement = new FontIcon { Glyph = "\uE7FC" };
+        string? imagePath = !string.IsNullOrWhiteSpace(game.IconUrl)
+            ? game.IconUrl
+            : (!string.IsNullOrWhiteSpace(game.CoverArtUrl) ? game.CoverArtUrl : game.BackgroundUrl);
 
         if (!string.IsNullOrWhiteSpace(imagePath))
         {
-            iconElement = new ImageIcon
+            try
             {
-                Source = new BitmapImage(new Uri(imagePath))
-            };
-        }
-        else
-        {
-            iconElement = new FontIcon { Glyph = "\uE7FC" };
+                iconElement = new ImageIcon
+                {
+                    Source = new BitmapImage(new Uri(imagePath))
+                };
+            }
+            catch
+            {
+                iconElement = new FontIcon { Glyph = "\uE7FC" };
+            }
         }
 
-        // Create item
         _dynamicGameNavItem = new NavigationViewItem
         {
             Content = game.Title,
@@ -404,10 +429,7 @@ public partial class MainWindow : Window
             Tag = game
         };
 
-        // Add item to menu
         NavView.MenuItems.Add(_dynamicGameNavItem);
-
-        // Set selection & Navigate
         NavView.SelectedItem = _dynamicGameNavItem;
         ContentFrame.Navigate(typeof(GameDetailsPage), game);
     }
@@ -507,11 +529,27 @@ public partial class MainWindow : Window
             string? paramStr = parameter?.ToString();
             if (!string.IsNullOrWhiteSpace(paramStr) && paramStr.TrimStart().StartsWith("@"))
             {
+                libraryPage.ApplySearchFilterFromSearch(null);
+                libraryPage.ApplyGenreFilterFromSearch(null);
                 libraryPage.ApplyLauncherFilterFromSearch(paramStr);
+            }
+            else if (!string.IsNullOrWhiteSpace(paramStr) && paramStr.TrimStart().StartsWith("#"))
+            {
+                libraryPage.ApplySearchFilterFromSearch(null);
+                libraryPage.ApplyLauncherFilterFromSearch(null);
+                libraryPage.ApplyGenreFilterFromSearch(paramStr);
+            }
+            else if (!string.IsNullOrWhiteSpace(paramStr) && paramStr.StartsWith("search:", StringComparison.OrdinalIgnoreCase))
+            {
+                libraryPage.ApplyGenreFilterFromSearch(null);
+                libraryPage.ApplyLauncherFilterFromSearch(null);
+                libraryPage.ApplySearchFilterFromSearch(paramStr);
             }
             else
             {
+                libraryPage.ApplySearchFilterFromSearch(null);
                 libraryPage.ApplyGenreFilterFromSearch(paramStr);
+                libraryPage.ApplyLauncherFilterFromSearch(null);
             }
         }
     }
@@ -713,6 +751,7 @@ public partial class MainWindow : Window
                 {
                     libraryPage.ApplyGenreFilterFromSearch(null);
                     libraryPage.ApplyLauncherFilterFromSearch(null);
+                    libraryPage.ApplySearchFilterFromSearch(null);
                 }
                 return;
             }
@@ -802,12 +841,26 @@ public partial class MainWindow : Window
             return;
         }
 
-        var matchedGame = _cachedGames.FirstOrDefault(g =>
+        var exactMatch = _cachedGames.FirstOrDefault(g =>
             g.Title.Equals(queryText, StringComparison.OrdinalIgnoreCase));
 
-        if (matchedGame != null)
+        if (exactMatch != null)
         {
-            OpenGameDetailsTab(matchedGame);
+            OpenGameDetailsTab(exactMatch);
+            return;
+        }
+
+        var partialMatches = _cachedGames
+            .Where(g => g.Title.Contains(queryText, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (partialMatches.Count == 1)
+        {
+            OpenGameDetailsTab(partialMatches[0]);
+        }
+        else if (partialMatches.Count > 1)
+        {
+            NavigateLibraryWithSearchFilter($"search:{queryText}");
         }
     }
     #endregion
