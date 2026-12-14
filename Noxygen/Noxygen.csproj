@@ -15,10 +15,10 @@
     <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <Nullable>enable</Nullable>
-    <Version>2.1.0.0</Version>
-    <AssemblyVersion>2.1.0.0</AssemblyVersion>
-    <FileVersion>2.1.0.0</FileVersion>
-    <ApplicationDisplayVersion>2.1.0</ApplicationDisplayVersion>
+    <Version>2.1.1.0</Version>
+    <AssemblyVersion>2.1.1.0</AssemblyVersion>
+    <FileVersion>2.1.1.0</FileVersion>
+    <ApplicationDisplayVersion>2.1.1</ApplicationDisplayVersion>
     <ApplicationVersion>3</ApplicationVersion>
   </PropertyGroup>
   <ItemGroup>
