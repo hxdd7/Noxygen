@@ -1,4 +1,6 @@
 using Microsoft.UI;
+using Microsoft.UI.Composition;
+using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -19,6 +21,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Text.Json;
 using Windows.UI.StartScreen;
+using WinRT;
 using WinRT.Interop;
 
 namespace Noxygen;
@@ -32,6 +35,9 @@ public partial class MainWindow : Window
     private readonly PlaytimeTrackerService _playtimeTrackerService = new();
     private SystemTrayHelper? _trayHelper;
     private ExternalGameWatcherService? _externalGameWatcher;
+
+    private MicaController? _micaController;
+    private SystemBackdropConfiguration? _configurationSource;
 
     private static readonly string[] SearchPlaceholders =
     {
@@ -62,6 +68,7 @@ public partial class MainWindow : Window
         RefreshGlobalGamesCache();
         EnsureTrayIconInitialized();
         SyncExternalGameWatcher();
+        TrySetMicaBackdrop(useMicaAlt: true);
 
         if (this.Content is FrameworkElement rootElement)
         {
@@ -75,6 +82,95 @@ public partial class MainWindow : Window
             DisposeExternalGameWatcher();
             DisposeTrayIcon();
         };
+    }
+
+    private bool TrySetMicaBackdrop(bool useMicaAlt)
+    {
+        if (MicaController.IsSupported())
+        {
+            DispatcherQueue.EnsureSystemDispatcherQueue();
+
+            // Hooking up the policy object
+            _configurationSource = new SystemBackdropConfiguration();
+            Activated += Window_Activated;
+            Closed += Window_Closed;
+
+            if (Content is FrameworkElement rootElement)
+            {
+                rootElement.ActualThemeChanged += Window_ThemeChanged;
+            }
+
+            // Initial configuration state
+            _configurationSource.IsInputActive = true;
+            SetConfigurationSourceTheme();
+
+            _micaController = new MicaController
+            {
+                Kind = useMicaAlt ? MicaKind.BaseAlt : MicaKind.Base
+            };
+
+            // Enable the system backdrop
+            _micaController.AddSystemBackdropTarget(this.As<ICompositionSupportsSystemBackdrop>());
+            _micaController.SetSystemBackdropConfiguration(_configurationSource);
+            return true;
+        }
+
+        return false;
+    }
+
+    private void Window_Activated(object sender, WindowActivatedEventArgs args)
+    {
+        if (_configurationSource != null)
+        {
+            _configurationSource.IsInputActive = args.WindowActivationState != WindowActivationState.Deactivated;
+        }
+    }
+
+    private void Window_Closed(object sender, WindowEventArgs args)
+    {
+        if (_micaController != null)
+        {
+            _micaController.Dispose();
+            _micaController = null;
+        }
+
+        if (Content is FrameworkElement rootElement)
+        {
+            rootElement.ActualThemeChanged -= Window_ThemeChanged;
+        }
+
+        Activated -= Window_Activated;
+        Closed -= Window_Closed;
+        _configurationSource = null;
+    }
+
+    private void Window_ThemeChanged(FrameworkElement sender, object args)
+    {
+        if (_configurationSource != null)
+        {
+            SetConfigurationSourceTheme();
+        }
+    }
+
+    private void SetConfigurationSourceTheme()
+    {
+        if (_configurationSource == null || Content is not FrameworkElement rootElement)
+        {
+            return;
+        }
+
+        switch (rootElement.ActualTheme)
+        {
+            case ElementTheme.Dark:
+                _configurationSource.Theme = SystemBackdropTheme.Dark;
+                break;
+            case ElementTheme.Light:
+                _configurationSource.Theme = SystemBackdropTheme.Light;
+                break;
+            case ElementTheme.Default:
+                _configurationSource.Theme = SystemBackdropTheme.Default;
+                break;
+        }
     }
 
     public void SyncExternalGameWatcher()
@@ -762,6 +858,7 @@ public partial class MainWindow : Window
             _ => ElementTheme.Default
         };
 
+        SetConfigurationSourceTheme();
         UpdateTitleBarTheme(rootElement.ActualTheme);
     }
 

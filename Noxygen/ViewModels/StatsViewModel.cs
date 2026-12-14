@@ -227,9 +227,17 @@ public partial class StatsViewModel : ObservableObject
 
         Color accent = GetCurrentAccentColor();
 
-        HeatEmptyBrush = isDark
-            ? new SolidColorBrush(Color.FromArgb(255, 42, 42, 42))
-            : new SolidColorBrush(Color.FromArgb(255, 226, 226, 226));
+        if (Microsoft.UI.Xaml.Application.Current?.Resources.TryGetValue("SubtleFillColorSecondaryBrush", out var subtleObj) == true &&
+            subtleObj is Brush subtleBrush)
+        {
+            HeatEmptyBrush = new SolidColorBrush(Colors.Transparent);
+        }
+        else
+        {
+            HeatEmptyBrush = isDark
+                ? new SolidColorBrush(Color.FromArgb(255, 42, 42, 42))
+                : new SolidColorBrush(Color.FromArgb(255, 226, 226, 226));
+        }
 
         HeatUnder30MinBrush = new SolidColorBrush(Color.FromArgb(36, accent.R, accent.G, accent.B));
         HeatLevel1Brush = new SolidColorBrush(Color.FromArgb(78, accent.R, accent.G, accent.B));

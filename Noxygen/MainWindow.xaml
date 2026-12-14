@@ -8,10 +8,6 @@
     mc:Ignorable="d"
     Title="Noxygen">
 
-    <Window.SystemBackdrop>
-        <MicaBackdrop Kind="Base" />
-    </Window.SystemBackdrop>
-
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />

@@ -391,14 +391,17 @@
                                                     <Border Width="17"
                                                             Height="17"
                                                             CornerRadius="3"
-                                                            Background="{x:Bind FillBrush}"
+                                                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
                                                             BorderBrush="{x:Bind SelectionBorderBrush, Mode=OneWay}"
                                                             BorderThickness="1"
                                                             Opacity="{x:Bind CellOpacity}"
                                                             Tag="{x:Bind}"
                                                             PointerEntered="OnHeatmapCellPointerEntered"
                                                             Tapped="OnHeatmapCellTapped"
-                                                            ToolTipService.ToolTip="{x:Bind TooltipText}" />
+                                                            ToolTipService.ToolTip="{x:Bind TooltipText}">
+                                                        <Border CornerRadius="2"
+                                                                Background="{x:Bind FillBrush}" />
+                                                    </Border>
                                                 </DataTemplate>
                                             </ItemsRepeater.ItemTemplate>
                                         </ItemsRepeater>
