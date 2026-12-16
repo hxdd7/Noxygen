@@ -13,6 +13,8 @@ using System.Linq;
 using System.Threading.Tasks;
 using Windows.UI;
 using Windows.UI.ViewManagement;
+using Brush = Microsoft.UI.Xaml.Media.Brush;
+using Color = Windows.UI.Color;
 
 namespace Noxygen.ViewModels;
 
@@ -26,6 +28,11 @@ public enum StatsTimePeriod
 
 public partial class StatsViewModel : ObservableObject
 {
+    private const double BaseCellSize = 17.0;
+    private const double MaxCellSize = 26.0;
+    private const double BaseCellSpacing = 4.0;
+    private const double MaxCellSpacing = 7.0;
+
     private static readonly DayOfWeek[] OrderedWeekdays =
     {
         DayOfWeek.Monday,
@@ -53,6 +60,7 @@ public partial class StatsViewModel : ObservableObject
     private Color? _themeAccentColor;
     private DateTime _inspectedDate = DateTime.Today;
     private DateTime? _pinnedDate;
+    private double _viewportWidth;
 
     [ObservableProperty]
     private StatsTimePeriod _selectedTimePeriod = StatsTimePeriod.LastWeek;
@@ -113,6 +121,15 @@ public partial class StatsViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _showTodayButton;
+
+    [ObservableProperty]
+    private double _heatmapCellSize = BaseCellSize;
+
+    [ObservableProperty]
+    private double _heatmapCellSpacing = BaseCellSpacing;
+
+    [ObservableProperty]
+    private double _heatmapMonthSlotWidth = BaseCellSize + BaseCellSpacing;
 
     // Empty base cell (0 mins)
     [ObservableProperty]
@@ -184,6 +201,21 @@ public partial class StatsViewModel : ObservableObject
     partial void OnSelectedTimePeriodChanged(StatsTimePeriod value)
     {
         RecalculateStats();
+    }
+
+    public void SetHeatmapViewportWidth(double width)
+    {
+        if (width <= 0 || Math.Abs(width - _viewportWidth) < 1.0)
+        {
+            return;
+        }
+
+        _viewportWidth = width;
+        if (_allSessions.Count > 0 || HeatmapDays.Count > 0)
+        {
+            BuildRollingLastYearHeatmap();
+            SelectHeatmapDay(_inspectedDate, isFromHover: true);
+        }
     }
 
     public async Task InitializeAsync(ElementTheme theme = ElementTheme.Default, Color? accentColor = null)
@@ -332,6 +364,39 @@ public partial class StatsViewModel : ObservableObject
         }
     }
 
+    private void UpdateResponsiveCellMetrics(int columnCount)
+    {
+        if (columnCount <= 1 || _viewportWidth <= 0)
+        {
+            HeatmapCellSize = BaseCellSize;
+            HeatmapCellSpacing = BaseCellSpacing;
+            HeatmapMonthSlotWidth = BaseCellSize + BaseCellSpacing;
+            return;
+        }
+
+        double baseStride = BaseCellSize + BaseCellSpacing;
+        double baseTotalWidth = (columnCount * baseStride) - BaseCellSpacing;
+
+        if (_viewportWidth <= baseTotalWidth)
+        {
+            HeatmapCellSize = BaseCellSize;
+            HeatmapCellSpacing = BaseCellSpacing;
+            HeatmapMonthSlotWidth = baseStride;
+            return;
+        }
+
+        double targetStride = Math.Floor(_viewportWidth / columnCount);
+        double maxStride = MaxCellSize + MaxCellSpacing;
+        double clampedStride = Math.Clamp(targetStride, baseStride, maxStride);
+
+        double spacing = Math.Clamp(Math.Floor(clampedStride * 0.22), BaseCellSpacing, MaxCellSpacing);
+        double cellSize = Math.Max(BaseCellSize, clampedStride - spacing);
+
+        HeatmapCellSize = cellSize;
+        HeatmapCellSpacing = spacing;
+        HeatmapMonthSlotWidth = cellSize + spacing;
+    }
+
     private void BuildRollingLastYearHeatmap()
     {
         HeatmapDays.Clear();
@@ -355,52 +420,22 @@ public partial class StatsViewModel : ObservableObject
             .ToDictionary(g => g.Key, g => g.Sum(s => s.Duration.TotalMinutes));
 
         DateTime gridStart = startDate.AddDays(-(int)startDate.DayOfWeek);
-        DateTime gridEnd = endDate.AddDays(6 - (int)endDate.DayOfWeek);
-        DateTime lastWeekStart = gridEnd.AddDays(-6);
-
-        int lastLabeledMonth = -1;
-        for (DateTime weekStart = gridStart; weekStart <= gridEnd; weekStart = weekStart.AddDays(7))
-        {
-            DateTime representativeDay = weekStart < startDate
-                ? startDate
-                : (weekStart > endDate ? endDate : weekStart);
-
-            bool isFinalColumn = weekStart == lastWeekStart;
-
-            if (isFinalColumn)
-            {
-                HeatmapMonths.Add(new HeatmapMonthItem
-                {
-                    Label = endDate.ToString("MMM", CultureInfo.InvariantCulture),
-                    AlignRight = true
-                });
-            }
-            else if (representativeDay.Month != lastLabeledMonth)
-            {
-                HeatmapMonths.Add(new HeatmapMonthItem
-                {
-                    Label = representativeDay.ToString("MMM", CultureInfo.InvariantCulture),
-                    AlignRight = false
-                });
-                lastLabeledMonth = representativeDay.Month;
-            }
-            else
-            {
-                HeatmapMonths.Add(new HeatmapMonthItem
-                {
-                    Label = string.Empty,
-                    AlignRight = false
-                });
-            }
-        }
+        DateTime lastWeekStart = endDate.AddDays(-(int)endDate.DayOfWeek);
 
         Color accentColor = GetCurrentAccentColor();
 
-        for (DateTime weekStart = gridStart; weekStart <= gridEnd; weekStart = weekStart.AddDays(7))
+        var columns = new List<(DateTime WeekStart, List<HeatmapDayCell> Cells)>();
+        for (DateTime weekStart = gridStart; weekStart <= lastWeekStart; weekStart = weekStart.AddDays(7))
         {
+            var colCells = new List<HeatmapDayCell>(7);
             for (int dayOffset = 0; dayOffset < 7; dayOffset++)
             {
                 DateTime date = weekStart.AddDays(dayOffset);
+                if (date > endDate)
+                {
+                    break;
+                }
+
                 bool inRange = date >= startDate && date <= endDate;
                 double mins = inRange && minutesByDate.TryGetValue(date, out var m) ? m : 0;
 
@@ -414,15 +449,65 @@ public partial class StatsViewModel : ObservableObject
                     ? new SolidColorBrush(Colors.Transparent)
                     : CreateTierBrush(mins, accentColor);
 
-                HeatmapDays.Add(new HeatmapDayCell
+                colCells.Add(new HeatmapDayCell
                 {
                     Date = date,
                     Minutes = mins,
                     IsInSelectedYear = inRange,
                     FillBrush = fillBrush,
                     CellOpacity = !inRange ? 0.0 : 1.0,
+                    CellSize = HeatmapCellSize,
+                    CellSpacing = HeatmapCellSpacing,
                     TooltipText = tooltip
                 });
+            }
+
+            if (colCells.Count > 0)
+            {
+                columns.Add((weekStart, colCells));
+            }
+        }
+
+        UpdateResponsiveCellMetrics(columns.Count);
+
+        foreach (var (_, colCells) in columns)
+        {
+            foreach (var cell in colCells)
+            {
+                cell.CellSize = HeatmapCellSize;
+                cell.CellSpacing = HeatmapCellSpacing;
+            }
+        }
+
+        int lastLabeledMonth = -1;
+        for (int colIdx = 0; colIdx < columns.Count; colIdx++)
+        {
+            DateTime weekStart = columns[colIdx].WeekStart;
+            DateTime representativeDay = weekStart < startDate ? startDate : weekStart;
+
+            if (representativeDay.Month != lastLabeledMonth)
+            {
+                HeatmapMonths.Add(new HeatmapMonthItem
+                {
+                    Label = representativeDay.ToString("MMM", CultureInfo.InvariantCulture),
+                    SlotWidth = HeatmapMonthSlotWidth,
+                    AlignRight = false
+                });
+                lastLabeledMonth = representativeDay.Month;
+            }
+            else
+            {
+                HeatmapMonths.Add(new HeatmapMonthItem
+                {
+                    Label = string.Empty,
+                    SlotWidth = HeatmapMonthSlotWidth,
+                    AlignRight = false
+                });
+            }
+
+            foreach (var cell in columns[colIdx].Cells)
+            {
+                HeatmapDays.Add(cell);
             }
         }
     }
@@ -751,6 +836,7 @@ public partial class StatsViewModel : ObservableObject
 public class HeatmapMonthItem
 {
     public string Label { get; set; } = string.Empty;
+    public double SlotWidth { get; set; } = 21.0;
     public bool AlignRight { get; set; }
 
     public TextAlignment AlignRightTextAlignment =>
@@ -770,6 +856,8 @@ public partial class HeatmapDayCell : ObservableObject
     public bool IsInSelectedYear { get; set; }
     public Brush FillBrush { get; set; } = new SolidColorBrush(Colors.Transparent);
     public double CellOpacity { get; set; } = 1.0;
+    public double CellSize { get; set; } = 17.0;
+    public double CellSpacing { get; set; } = 4.0;
     public string TooltipText { get; set; } = string.Empty;
 
     [ObservableProperty]

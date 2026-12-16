@@ -361,18 +361,19 @@
                                                        Margin="0"
                                                        ItemsSource="{x:Bind ViewModel.HeatmapMonths, Mode=OneWay}">
                                             <ItemsRepeater.Layout>
-                                                <StackLayout Orientation="Horizontal" Spacing="4" />
+                                                <StackLayout Orientation="Horizontal" Spacing="0" />
                                             </ItemsRepeater.Layout>
                                             <ItemsRepeater.ItemTemplate>
                                                 <DataTemplate x:DataType="viewmodels:HeatmapMonthItem">
-                                                    <TextBlock Text="{x:Bind Label}"
-                                                               MinWidth="17"
-                                                               Margin="{x:Bind LabelMargin}"
-                                                               FontSize="11"
-                                                               TextTrimming="None"
-                                                               TextAlignment="{x:Bind AlignRightTextAlignment}"
-                                                               HorizontalAlignment="{x:Bind AlignRightHorizontalAlignment}"
-                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    <Grid Width="{x:Bind SlotWidth}" HorizontalAlignment="Left">
+                                                        <TextBlock Text="{x:Bind Label}"
+                                                                   Margin="{x:Bind LabelMargin}"
+                                                                   FontSize="11"
+                                                                   TextTrimming="None"
+                                                                   TextAlignment="{x:Bind AlignRightTextAlignment}"
+                                                                   HorizontalAlignment="{x:Bind AlignRightHorizontalAlignment}"
+                                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    </Grid>
                                                 </DataTemplate>
                                             </ItemsRepeater.ItemTemplate>
                                         </ItemsRepeater>
@@ -381,15 +382,16 @@
                                                        Margin="0"
                                                        ItemsSource="{x:Bind ViewModel.HeatmapDays, Mode=OneWay}">
                                             <ItemsRepeater.Layout>
-                                                <UniformGridLayout Orientation="Vertical"
+                                                <UniformGridLayout x:Name="HeatmapUniformGridLayout"
+                                                                   Orientation="Vertical"
                                                                    MaximumRowsOrColumns="7"
                                                                    MinRowSpacing="4"
                                                                    MinColumnSpacing="4" />
                                             </ItemsRepeater.Layout>
                                             <ItemsRepeater.ItemTemplate>
                                                 <DataTemplate x:DataType="viewmodels:HeatmapDayCell">
-                                                    <Border Width="17"
-                                                            Height="17"
+                                                    <Border Width="{x:Bind CellSize}"
+                                                            Height="{x:Bind CellSize}"
                                                             CornerRadius="3"
                                                             Background="{ThemeResource SubtleFillColorSecondaryBrush}"
                                                             BorderBrush="{x:Bind SelectionBorderBrush, Mode=OneWay}"

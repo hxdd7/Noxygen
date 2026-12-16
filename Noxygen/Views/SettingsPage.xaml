@@ -111,7 +111,7 @@
                     <!-- Export Game Library -->
                     <labs:SettingsCard 
                         Header="Export Game Library"
-                        Description="Export your game library list to a JSON backup file (images are re-fetched via Steam metadata on import)">
+                        Description="Export your game library list to a JSON backup file">
                         <labs:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE74E;" />
                         </labs:SettingsCard.HeaderIcon>

@@ -36,6 +36,7 @@ public sealed partial class StatsPage : Page
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         ViewModel.TopPlayedGames.CollectionChanged += (_, _) =>
             DispatcherQueue.TryEnqueue(RefreshAllShareBarWidths);
+        SyncHeatmapGridSpacing();
     }
 
     private Color? GetProbeAccentColor()
@@ -45,9 +46,21 @@ public sealed partial class StatsPage : Page
             : null;
     }
 
+    private void SyncHeatmapGridSpacing()
+    {
+        if (HeatmapUniformGridLayout == null) return;
+
+        HeatmapUniformGridLayout.MinRowSpacing = ViewModel.HeatmapCellSpacing;
+        HeatmapUniformGridLayout.MinColumnSpacing = ViewModel.HeatmapCellSpacing;
+    }
+
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(StatsViewModel.SelectedTimePeriod))
+        if (e.PropertyName == nameof(StatsViewModel.HeatmapCellSpacing))
+        {
+            DispatcherQueue.TryEnqueue(SyncHeatmapGridSpacing);
+        }
+        else if (e.PropertyName == nameof(StatsViewModel.SelectedTimePeriod))
         {
             DispatcherQueue.TryEnqueue(RefreshAllShareBarWidths);
         }
@@ -63,12 +76,16 @@ public sealed partial class StatsPage : Page
 
     private void OnHeatmapScrollViewerLoaded(object sender, RoutedEventArgs e)
     {
+        ViewModel.SetHeatmapViewportWidth(HeatmapHorizontalScrollViewer.ActualWidth);
+        SyncHeatmapGridSpacing();
         _userHasScrolledHeatmap = false;
         ScheduleScrollToEndIfNeeded();
     }
 
     private void OnHeatmapScrollViewerSizeChanged(object sender, SizeChangedEventArgs e)
     {
+        ViewModel.SetHeatmapViewportWidth(e.NewSize.Width);
+        SyncHeatmapGridSpacing();
         _userHasScrolledHeatmap = false;
         ScheduleScrollToEndIfNeeded();
     }
@@ -275,6 +292,7 @@ public sealed partial class StatsPage : Page
         _userHasScrolledHeatmap = false;
         UpdateResponsiveLayouts(this.ActualWidth);
         await ViewModel.InitializeAsync(this.ActualTheme, GetProbeAccentColor());
+        SyncHeatmapGridSpacing();
         ScheduleScrollToEndIfNeeded();
         DispatcherQueue.TryEnqueue(RefreshAllShareBarWidths);
     }
