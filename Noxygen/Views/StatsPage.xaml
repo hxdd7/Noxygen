@@ -125,7 +125,7 @@
                 <Grid x:Name="ActivityInsightsGrid" ColumnSpacing="16" RowSpacing="16">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition x:Name="ActivityLeftCol" Width="*" />
-                        <ColumnDefinition x:Name="ActivityRightCol" Width="360" />
+                        <ColumnDefinition x:Name="ActivityRightCol" Width="400" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -136,16 +136,17 @@
                     <Border x:Name="WeekdayActivityCard"
                             Grid.Row="0"
                             Grid.Column="0"
+                            VerticalAlignment="Stretch"
                             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1"
                             CornerRadius="8"
-                            Padding="22,20">
-                        <Grid RowSpacing="12">
+                            Padding="22,18">
+                        <Grid RowSpacing="8">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" MinHeight="148" />
                                 <RowDefinition Height="Auto" />
-                                <RowDefinition Height="156" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
@@ -167,7 +168,10 @@
                                            VerticalAlignment="Center" />
                             </Grid>
 
-                            <Grid Grid.Row="2" ColumnSpacing="12">
+                            <Grid x:Name="ChartPlotGrid"
+                                  Grid.Row="1"
+                                  ColumnSpacing="12"
+                                  SizeChanged="OnChartPlotGridSizeChanged">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="56" />
                                     <ColumnDefinition Width="*" />
@@ -190,18 +194,18 @@
 
                                 <Grid Grid.Column="1">
                                     <Border Height="1"
-                                        VerticalAlignment="Center"
-                                        Background="{ThemeResource ControlStrokeColorDefaultBrush}"
-                                        Opacity="0.25" />
+                                            VerticalAlignment="Center"
+                                            Background="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                            Opacity="0.25" />
 
                                     <Border Width="1"
-                                        HorizontalAlignment="Left"
-                                        Background="{ThemeResource ControlStrokeColorDefaultBrush}"
-                                        Opacity="0.65" />
+                                            HorizontalAlignment="Left"
+                                            Background="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                            Opacity="0.65" />
                                     <Border Height="1"
-                                        VerticalAlignment="Bottom"
-                                        Background="{ThemeResource ControlStrokeColorDefaultBrush}"
-                                        Opacity="0.65" />
+                                            VerticalAlignment="Bottom"
+                                            Background="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                            Opacity="0.65" />
 
                                     <Grid ColumnSpacing="10" Margin="10,0,6,0">
                                         <Grid.ColumnDefinitions>
@@ -225,7 +229,7 @@
                                 </Grid>
                             </Grid>
 
-                            <Grid Grid.Row="3" Margin="74,0,6,0" ColumnSpacing="10">
+                            <Grid Grid.Row="2" Margin="74,0,6,0" ColumnSpacing="10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
@@ -244,6 +248,40 @@
                                 <TextBlock Grid.Column="5" Text="Sat" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
                                 <TextBlock Grid.Column="6" Text="Sun" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
                             </Grid>
+
+                            <Grid Grid.Row="3"
+                                  Margin="74,2,6,0"
+                                  ColumnSpacing="10"
+                                  Visibility="{x:Bind ViewModel.IsLastWeekPeriod, Mode=OneWay}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="{x:Bind ViewModel.PriorWindowColSpanLeft, Mode=OneWay}" />
+                                    <ColumnDefinition Width="{x:Bind ViewModel.PriorWindowColSpanRight, Mode=OneWay}" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" Spacing="3">
+                                    <Border Height="2"
+                                            CornerRadius="1"
+                                            Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                            Opacity="0.65" />
+                                    <TextBlock Text="{x:Bind ViewModel.CurrentWeekSpanLabel, Mode=OneWay}"
+                                               FontSize="10"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               HorizontalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1" Spacing="3">
+                                    <Border Height="2"
+                                            CornerRadius="1"
+                                            Background="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                            Opacity="0.55" />
+                                    <TextBlock Text="{x:Bind ViewModel.LastWeekSpanLabel, Mode=OneWay}"
+                                               FontSize="10"
+                                               Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                               HorizontalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Grid>
                         </Grid>
                     </Border>
 
@@ -251,12 +289,13 @@
                     <Border x:Name="SessionInsightsCard"
                             Grid.Row="0"
                             Grid.Column="1"
+                            VerticalAlignment="Top"
                             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1"
                             CornerRadius="8"
-                            Padding="18,16">
-                        <StackPanel Spacing="12">
+                            Padding="22,18">
+                        <StackPanel Spacing="10">
                             <TextBlock Text="Session Insights" Style="{StaticResource BodyStrongTextBlockStyle}" />
 
                             <StackPanel Spacing="2">
@@ -289,6 +328,19 @@
                                            Style="{StaticResource CaptionTextBlockStyle}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
+
+                            <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{x:Bind ViewModel.MostActiveDayFormatted, Mode=OneWay}"
+                                           Style="{StaticResource SubtitleTextBlockStyle}"
+                                           FontWeight="Bold"
+                                           MaxLines="1"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="Most active day"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -297,7 +349,7 @@
                 <Grid x:Name="HeatmapSplitGrid" ColumnSpacing="16" RowSpacing="16">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition x:Name="HeatmapLeftCol" Width="*" />
-                        <ColumnDefinition x:Name="HeatmapRightCol" Width="360" />
+                        <ColumnDefinition x:Name="HeatmapRightCol" Width="400" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -470,6 +522,7 @@
                                 <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="{x:Bind ViewModel.SelectedDayTitle, Mode=OneWay}"
                                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                               MaxLines="1"
                                                TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{x:Bind ViewModel.SelectedDaySubtitle, Mode=OneWay}"
                                                Style="{StaticResource CaptionTextBlockStyle}"
@@ -531,6 +584,7 @@
                                                 <TextBlock Grid.Column="1"
                                                            Text="{x:Bind Title}"
                                                            VerticalAlignment="Center"
+                                                           MaxLines="1"
                                                            TextTrimming="CharacterEllipsis"
                                                            Style="{StaticResource BodyTextBlockStyle}" />
 
@@ -574,7 +628,7 @@
                 <Grid x:Name="LeaderboardRecentGrid" ColumnSpacing="16" RowSpacing="16">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition x:Name="LeaderboardCol" Width="*" />
-                        <ColumnDefinition x:Name="RecentSessionsCol" Width="360" />
+                        <ColumnDefinition x:Name="RecentSessionsCol" Width="400" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -627,10 +681,12 @@
                                                 </Grid>
 
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                                    <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" MaxLines="1" TextTrimming="CharacterEllipsis" />
                                                     <TextBlock Text="{x:Bind MetaSummaryFormatted}"
                                                                Style="{StaticResource CaptionTextBlockStyle}"
-                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                               MaxLines="1"
+                                                               TextTrimming="CharacterEllipsis" />
                                                 </StackPanel>
 
                                                 <TextBlock Grid.Column="2"
@@ -702,10 +758,13 @@
                                                 <TextBlock Text="{x:Bind GameTitle}"
                                                            Style="{StaticResource BodyTextBlockStyle}"
                                                            FontWeight="SemiBold"
+                                                           MaxLines="1"
                                                            TextTrimming="CharacterEllipsis" />
                                                 <TextBlock Text="{x:Bind WhenFormatted}"
                                                            Style="{StaticResource CaptionTextBlockStyle}"
-                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                           MaxLines="1"
+                                                           TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
 
                                             <TextBlock Grid.Column="2"

@@ -1,20 +1,39 @@
-﻿using System;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.Win32;
+using Noxygen.Models;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Channels;
 using System.Threading.Tasks;
-using Microsoft.Win32;
-using Noxygen.Models;
+using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace Noxygen.Services;
 
 public class SystemInfoService
 {
+    private static readonly string CacheDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "Noxygen");
+
+    private static readonly string CacheFilePath = Path.Combine(
+        CacheDirectory,
+        "system_info_cache.json");
+
+    private static readonly JsonSerializerOptions CacheJsonOptions = new()
+    {
+        WriteIndented = true
+    };
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
     private struct MEMORYSTATUSEX
     {
@@ -140,32 +159,52 @@ public class SystemInfoService
     private string? _cachedStorageTypeSummary;
     private int? _cachedPhysicalDiskCount;
 
-    public async Task<PcSystemInfo> GetSystemInfoAsync()
+    public async Task<PcSystemInfo> GetSystemInfoAsync(bool forceRefresh = false)
     {
         return await Task.Run(() =>
         {
-            var info = new PcSystemInfo
+            PcSystemInfo? cachedStatic = !forceRefresh ? TryLoadStaticCache() : null;
+            PcSystemInfo info;
+
+            if (cachedStatic != null)
             {
-                ComputerNameDetail = Environment.MachineName,
-                ArchitectureDetail = RuntimeInformation.OSArchitecture switch
+                info = cachedStatic;
+                _dedicatedLuidKey = info.DedicatedGpuLuidKey;
+                _integratedLuidKey = info.IntegratedGpuLuidKey;
+            }
+            else
+            {
+                info = new PcSystemInfo
                 {
-                    Architecture.X64 => "64-bit",
-                    Architecture.X86 => "32-bit",
-                    Architecture.Arm64 => "ARM64",
-                    _ => RuntimeInformation.OSArchitecture.ToString()
-                },
-                OperatingSystemDetail = GetFriendlyOsName(),
-                DirectXDetail = GetDirectXVersion()
-            };
+                    ComputerNameDetail = Environment.MachineName,
+                    ArchitectureDetail = RuntimeInformation.OSArchitecture switch
+                    {
+                        Architecture.X64 => "64-bit",
+                        Architecture.X86 => "32-bit",
+                        Architecture.Arm64 => "ARM64",
+                        _ => RuntimeInformation.OSArchitecture.ToString()
+                    },
+                    OperatingSystemDetail = GetFriendlyOsName(),
+                    DirectXDetail = GetDirectXVersion()
+                };
 
-            info.OsSummary = $"{info.OperatingSystemDetail} · {info.ArchitectureDetail}";
+                info.OsSummary = $"{info.OperatingSystemDetail} · {info.ArchitectureDetail}";
 
-            PopulateHardwareModelAndBios(info);
-            PopulateCpuInfo(info);
+                PopulateHardwareModelAndBios(info);
+                PopulateCpuInfo(info);
+                PopulateStaticMemorySpecs(info);
+                PopulateGpuInfo(info);
+                PopulateStorageInfo(info);
+                PopulateCimHardwareDetails(info, forceRefresh: true);
+
+                info.DedicatedGpuLuidKey = _dedicatedLuidKey;
+                info.IntegratedGpuLuidKey = _integratedLuidKey;
+
+                SaveStaticCache(info);
+            }
+
+            // Always compute live metrics dynamically; never restore stale usage values from disk
             PopulateMemoryInfo(info);
-            PopulateGpuInfo(info);
-            PopulateStorageInfo(info);
-            PopulateCimHardwareDetails(info);
             PopulateLiveMonitoring(info);
 
             return info;
@@ -181,11 +220,153 @@ public class SystemInfoService
         });
     }
 
-    private void PopulateCimHardwareDetails(PcSystemInfo info)
+    private static PcSystemInfo? TryLoadStaticCache()
     {
         try
         {
-            if (_cachedDdrType != null && _cachedStorageTypeSummary != null)
+            if (!File.Exists(CacheFilePath))
+            {
+                return null;
+            }
+
+            string json = File.ReadAllText(CacheFilePath);
+            var loaded = JsonSerializer.Deserialize<PcSystemInfo>(json);
+            if (loaded == null || string.IsNullOrWhiteSpace(loaded.CpuShortName))
+            {
+                return null;
+            }
+
+            ResetDynamicFields(loaded);
+            return loaded;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[SystemInfo Cache Load Error] {ex.Message}");
+            return null;
+        }
+    }
+
+    private static void SaveStaticCache(PcSystemInfo info)
+    {
+        try
+        {
+            Directory.CreateDirectory(CacheDirectory);
+
+            var snapshot = CloneStaticSnapshot(info);
+            string json = JsonSerializer.Serialize(snapshot, CacheJsonOptions);
+            string tempPath = CacheFilePath + ".tmp";
+            File.WriteAllText(tempPath, json);
+            File.Move(tempPath, CacheFilePath, overwrite: true);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[SystemInfo Cache Save Error] {ex.Message}");
+        }
+    }
+
+    private static PcSystemInfo CloneStaticSnapshot(PcSystemInfo source)
+    {
+        var copy = new PcSystemInfo
+        {
+            DeviceName = source.DeviceName,
+            OsSummary = source.OsSummary,
+            PlatformSummary = source.PlatformSummary,
+            FormFactorGlyph = source.FormFactorGlyph,
+            HeroProcessor = source.HeroProcessor,
+            HeroMemory = source.HeroMemory,
+            HeroGraphics = source.HeroGraphics,
+            CpuShortName = source.CpuShortName,
+            CpuSubtext = source.CpuSubtext,
+            CpuCoresText = source.CpuCoresText,
+            CpuThreadsText = source.CpuThreadsText,
+            GpuShortName = source.GpuShortName,
+            GpuSubtext = source.GpuSubtext,
+            DedicatedVramText = source.DedicatedVramText,
+            IntegratedGpuText = source.IntegratedGpuText,
+            DedicatedGpuDisplay = source.DedicatedGpuDisplay,
+            IntegratedGpuDisplay = source.IntegratedGpuDisplay,
+            DedicatedGpuLuidKey = source.DedicatedGpuLuidKey,
+            IntegratedGpuLuidKey = source.IntegratedGpuLuidKey,
+            HasDedicatedGpu = source.HasDedicatedGpu,
+            HasIntegratedGpu = source.HasIntegratedGpu,
+            TotalRamShort = source.TotalRamShort,
+            MemorySubtext = source.MemorySubtext,
+            MemoryTypeText = source.MemoryTypeText,
+            InstalledRamText = source.InstalledRamText,
+            StorageSummaryTitle = source.StorageSummaryTitle,
+            StorageSubtext = source.StorageSubtext,
+            DriveCountText = source.DriveCountText,
+            PartitionsText = source.PartitionsText,
+            DedicatedGpuMonitorLabel = source.DedicatedGpuMonitorLabel,
+            IntegratedGpuMonitorLabel = source.IntegratedGpuMonitorLabel,
+            GpuSubtitleText = source.GpuSubtitleText,
+            OperatingSystemDetail = source.OperatingSystemDetail,
+            ArchitectureDetail = source.ArchitectureDetail,
+            DirectXDetail = source.DirectXDetail,
+            FirmwareDetail = source.FirmwareDetail,
+            DisplayAdapterDetail = source.DisplayAdapterDetail,
+            ComputerNameDetail = source.ComputerNameDetail
+        };
+
+        ResetDynamicFields(copy);
+        return copy;
+    }
+
+    private static void ResetDynamicFields(PcSystemInfo target)
+    {
+        target.CpuUsagePercent = 0;
+        target.CpuUsageText = "—%";
+        target.CpuTempText = "Temperature: — °C";
+
+        target.MemoryUsagePercent = 0;
+        target.MemoryUsageText = "— GB";
+        target.MemoryTotalLabel = "— total";
+        target.MemoryAvailableText = "Available: — GB";
+
+        target.DedicatedGpuUsagePercent = 0;
+        target.DedicatedGpuUsageText = "0%";
+
+        target.IntegratedGpuUsagePercent = 0;
+        target.IntegratedGpuUsageText = "0%";
+
+        target.GpuUsagePercent = 0;
+        target.GpuUsageText = "—%";
+        target.GpuVramLabel = "VRAM: —";
+    }
+
+    private void PopulateStaticMemorySpecs(PcSystemInfo info)
+    {
+        var memStatus = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
+        if (!GlobalMemoryStatusEx(ref memStatus))
+        {
+            return;
+        }
+
+        double totalGb = memStatus.ullTotalPhys / (1024.0 * 1024.0 * 1024.0);
+        int roundedTotalGb = Math.Max(1, (int)Math.Round(totalGb));
+        string totalFormatted = totalGb >= 1 && Math.Abs(totalGb - roundedTotalGb) < 0.25
+            ? $"{roundedTotalGb} GB"
+            : $"{totalGb:0.0} GB";
+
+        info.HeroMemory = totalFormatted;
+        info.TotalRamShort = totalFormatted;
+        info.InstalledRamText = totalFormatted;
+
+        if (string.IsNullOrWhiteSpace(info.MemoryTypeText) || info.MemoryTypeText == "—")
+        {
+            info.MemoryTypeText = "System RAM";
+        }
+        if (string.IsNullOrWhiteSpace(info.MemorySubtext) || info.MemorySubtext == "—")
+        {
+            info.MemorySubtext = "System Memory";
+        }
+    }
+
+    private void PopulateCimHardwareDetails(PcSystemInfo info, bool forceRefresh = false)
+    {
+        try
+        {
+            if (!forceRefresh && _cachedDdrType != null && _cachedStorageTypeSummary != null)
             {
                 ApplyCachedCimDetails(info);
                 return;
@@ -613,8 +794,6 @@ public class SystemInfoService
             : $"{vendor} {shortGpu}";
 
         info.GpuSubtext = info.HasDedicatedGpu ? $"{vendor} Dedicated" : $"{vendor} Adapter";
-
-        PopulateDxgiVramInfo(info);
     }
 
     private static string FormatLuidKey(LUID luid) =>
@@ -779,7 +958,6 @@ public class SystemInfoService
                 }
 
                 int stride = Marshal.SizeOf<PDH_FMT_COUNTERVALUE_ITEM_W>();
-                // Map: luidKey -> (engineType -> summed utilization across PIDs for that engine)
                 var perLuidEngineTotals = new Dictionary<string, Dictionary<string, double>>(StringComparer.OrdinalIgnoreCase);
 
                 for (uint i = 0; i < itemCount; i++)
@@ -822,7 +1000,6 @@ public class SystemInfoService
                 info.IntegratedGpuUsagePercent = Math.Clamp(igpUsage, 0.0, 100.0);
                 info.IntegratedGpuUsageText = $"{Math.Round(info.IntegratedGpuUsagePercent)}%";
 
-                // Primary GpuUsagePercent reflects dedicated if available, otherwise integrated
                 info.GpuUsagePercent = info.HasDedicatedGpu ? info.DedicatedGpuUsagePercent : info.IntegratedGpuUsagePercent;
                 info.GpuUsageText = info.HasDedicatedGpu ? info.DedicatedGpuUsageText : info.IntegratedGpuUsageText;
             }
@@ -848,7 +1025,6 @@ public class SystemInfoService
             return 0.0;
         }
 
-        // Task Manager reports the highest utilization across GPU engine groups (3D, Copy, Video, Compute)
         return Math.Clamp(engMap.Values.Max(), 0.0, 100.0);
     }
 
@@ -921,7 +1097,10 @@ public class SystemInfoService
                                 : $"{Math.Round(localMem.Budget / (1024.0 * 1024.0))} MB";
 
                             info.GpuVramLabel = $"VRAM: {usedStr} / {budgetStr}";
-                            info.DedicatedVramText = budgetStr;
+                            if (string.IsNullOrWhiteSpace(info.DedicatedVramText) || info.DedicatedVramText == "—")
+                            {
+                                info.DedicatedVramText = budgetStr;
+                            }
                             return;
                         }
                     }
@@ -995,7 +1174,6 @@ public class SystemInfoService
     private static bool TryGetAdapterDesc1(IntPtr pAdapter1, out DXGI_ADAPTER_DESC1 desc)
     {
         desc = default;
-        // IDXGIAdapter1::GetDesc1 is vtable slot 10: IUnknown [0..2], IDXGIObject [3..6], IDXGIAdapter [7..9], IDXGIAdapter1 [10]
         var getDesc1 = Marshal.GetDelegateForFunctionPointer<GetDesc1Delegate>(GetVtableSlot(pAdapter1, 10));
         return getDesc1(pAdapter1, out desc) >= 0;
     }

@@ -32,6 +32,7 @@ public partial class StatsViewModel : ObservableObject
     private const double MaxCellSize = 26.0;
     private const double BaseCellSpacing = 4.0;
     private const double MaxCellSpacing = 7.0;
+    private const double DefaultChartPlotHeight = 152.0;
 
     private static readonly DayOfWeek[] OrderedWeekdays =
     {
@@ -61,6 +62,7 @@ public partial class StatsViewModel : ObservableObject
     private DateTime _inspectedDate = DateTime.Today;
     private DateTime? _pinnedDate;
     private double _viewportWidth;
+    private double _chartPlotHeight = DefaultChartPlotHeight;
 
     [ObservableProperty]
     private StatsTimePeriod _selectedTimePeriod = StatsTimePeriod.LastWeek;
@@ -91,6 +93,28 @@ public partial class StatsViewModel : ObservableObject
 
     [ObservableProperty]
     private string _gamingStreakFormatted = "0 days";
+
+    private string _mostActiveDayFormatted = "—";
+    public string MostActiveDayFormatted
+    {
+        get => _mostActiveDayFormatted;
+        set => SetProperty(ref _mostActiveDayFormatted, value);
+    }
+
+    [ObservableProperty]
+    private bool _isLastWeekPeriod = true;
+
+    [ObservableProperty]
+    private string _lastWeekSpanLabel = "Last wk (Thu–Sun)";
+
+    [ObservableProperty]
+    private string _currentWeekSpanLabel = "This wk (Mon–Wed)";
+
+    [ObservableProperty]
+    private GridLength _priorWindowColSpanLeft = new(3, GridUnitType.Star);
+
+    [ObservableProperty]
+    private GridLength _priorWindowColSpanRight = new(4, GridUnitType.Star);
 
     [ObservableProperty]
     private string _peakWeekdayText = "Peak: —";
@@ -131,20 +155,12 @@ public partial class StatsViewModel : ObservableObject
     [ObservableProperty]
     private double _heatmapMonthSlotWidth = BaseCellSize + BaseCellSpacing;
 
-    // Empty base cell (0 mins)
     [ObservableProperty]
     private Brush _heatEmptyBrush = new SolidColorBrush(Colors.Transparent);
 
-    // Sub-30m soft accent tint (alpha = 36)
     [ObservableProperty]
     private Brush _heatUnder30MinBrush = new SolidColorBrush(Color.FromArgb(36, 76, 194, 255));
 
-    // 5 main playtime levels:
-    // Level 1 (30m - 1h): alpha 78
-    // Level 2 (1h - 2h):  alpha 128
-    // Level 3 (2h - 3h):  alpha 176
-    // Level 4 (3h - 4h):  alpha 218
-    // Level 5 (4h+):      alpha 255
     [ObservableProperty]
     private Brush _heatLevel1Brush = new SolidColorBrush(Color.FromArgb(78, 76, 194, 255));
 
@@ -181,6 +197,7 @@ public partial class StatsViewModel : ObservableObject
             });
         }
 
+        UpdateLastWeekSplitIndicator();
         UpdateAccentScaleBrushes();
         _uiSettings.ColorValuesChanged += OnSystemColorValuesChanged;
     }
@@ -201,6 +218,20 @@ public partial class StatsViewModel : ObservableObject
     partial void OnSelectedTimePeriodChanged(StatsTimePeriod value)
     {
         RecalculateStats();
+    }
+
+    public void SetChartPlotHeight(double height)
+    {
+        if (height <= 0 || Math.Abs(height - _chartPlotHeight) < 1.0)
+        {
+            return;
+        }
+
+        _chartPlotHeight = height;
+        var filteredSessions = FilterSessionsByPeriod(
+            _allSessions.Where(s => s != null && s.Duration.TotalMinutes >= 1),
+            SelectedTimePeriod);
+        BuildWeekdayBars(filteredSessions);
     }
 
     public void SetHeatmapViewportWidth(double width)
@@ -260,7 +291,7 @@ public partial class StatsViewModel : ObservableObject
         Color accent = GetCurrentAccentColor();
 
         if (Microsoft.UI.Xaml.Application.Current?.Resources.TryGetValue("SubtleFillColorSecondaryBrush", out var subtleObj) == true &&
-            subtleObj is Brush subtleBrush)
+            subtleObj is Brush)
         {
             HeatEmptyBrush = new SolidColorBrush(Colors.Transparent);
         }
@@ -587,8 +618,35 @@ public partial class StatsViewModel : ObservableObject
             .ToList();
     }
 
+    private void UpdateLastWeekSplitIndicator()
+    {
+        int todayIndex = Array.IndexOf(OrderedWeekdays, DateTime.Today.DayOfWeek);
+        if (todayIndex < 0)
+        {
+            todayIndex = 0;
+        }
+
+        int splitIndex = (todayIndex + 1) % 7;
+        int currentWeekCols = splitIndex;
+        int lastWeekCols = 7 - splitIndex;
+
+        CurrentWeekSpanLabel = currentWeekCols > 0
+            ? $"This wk ({ShortWeekdayLabels[0]}{(currentWeekCols > 1 ? $"–{ShortWeekdayLabels[currentWeekCols - 1]}" : "")})"
+            : string.Empty;
+
+        LastWeekSpanLabel = lastWeekCols > 0
+            ? $"Last wk ({ShortWeekdayLabels[splitIndex]}{(lastWeekCols > 1 ? $"–{ShortWeekdayLabels[6]}" : "")})"
+            : string.Empty;
+
+        PriorWindowColSpanLeft = new GridLength(Math.Max(0, currentWeekCols), GridUnitType.Star);
+        PriorWindowColSpanRight = new GridLength(Math.Max(0, lastWeekCols), GridUnitType.Star);
+    }
+
     private void RecalculateStats()
     {
+        IsLastWeekPeriod = SelectedTimePeriod == StatsTimePeriod.LastWeek;
+        UpdateLastWeekSplitIndicator();
+
         var validAllSessions = _allSessions
             .Where(s => s != null && s.Duration.TotalMinutes >= 1)
             .ToList();
@@ -633,6 +691,7 @@ public partial class StatsViewModel : ObservableObject
             AverageDailyFormatted = "0 mins";
             AverageSessionFormatted = "0 mins";
             LongestSessionFormatted = "0 mins";
+            MostActiveDayFormatted = "—";
             TotalSessionsCount = 0;
             PeriodFavoriteGameTitle = "No sessions in period";
             PeakWeekdayText = "Peak: —";
@@ -660,6 +719,21 @@ public partial class StatsViewModel : ObservableObject
         AverageDailyFormatted = FormatPlaytime(totalMinutes / divisorDays);
         AverageSessionFormatted = FormatPlaytime(totalMinutes / filteredSessions.Count);
         LongestSessionFormatted = FormatPlaytime(filteredSessions.Max(s => s.Duration.TotalMinutes));
+
+        var bestSingleDay = filteredSessions
+            .GroupBy(s => s.StartTime.Date)
+            .Select(g => new
+            {
+                Date = g.Key,
+                TotalMinutes = g.Sum(s => s.Duration.TotalMinutes)
+            })
+            .OrderByDescending(x => x.TotalMinutes)
+            .ThenByDescending(x => x.Date)
+            .FirstOrDefault();
+
+        MostActiveDayFormatted = bestSingleDay != null && bestSingleDay.TotalMinutes > 0
+            ? $"{FormatPlaytime(bestSingleDay.TotalMinutes)} · {bestSingleDay.Date.ToString("ddd, MMM d", CultureInfo.InvariantCulture)}"
+            : "—";
 
         BuildWeekdayBars(filteredSessions);
 
@@ -745,7 +819,7 @@ public partial class StatsViewModel : ObservableObject
             ? $"Peak: {CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedDayName(peakEntry.Day)} ({FormatPlaytime(peakEntry.AvgMins)} avg)"
             : "Peak: —";
 
-        const double maxBarHeight = 148.0;
+        double maxBarHeight = Math.Max(40.0, _chartPlotHeight - 8.0);
 
         for (int i = 0; i < OrderedWeekdays.Length; i++)
         {

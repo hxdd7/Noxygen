@@ -18,6 +18,7 @@ public sealed partial class StatsPage : Page
 {
     private const double WideLayoutMinWidth = 620;
     private const double SplitPanelsMinWidth = 960;
+    private const double RightColumnSideBySideWidth = 400;
 
     private bool _userHasScrolledHeatmap;
     private bool _isSyncingScrollBar;
@@ -37,6 +38,14 @@ public sealed partial class StatsPage : Page
         ViewModel.TopPlayedGames.CollectionChanged += (_, _) =>
             DispatcherQueue.TryEnqueue(RefreshAllShareBarWidths);
         SyncHeatmapGridSpacing();
+    }
+
+    private void OnChartPlotGridSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Height > 0)
+        {
+            ViewModel.SetChartPlotHeight(e.NewSize.Height);
+        }
     }
 
     private Color? GetProbeAccentColor()
@@ -292,6 +301,10 @@ public sealed partial class StatsPage : Page
         _userHasScrolledHeatmap = false;
         UpdateResponsiveLayouts(this.ActualWidth);
         await ViewModel.InitializeAsync(this.ActualTheme, GetProbeAccentColor());
+        if (ChartPlotGrid.ActualHeight > 0)
+        {
+            ViewModel.SetChartPlotHeight(ChartPlotGrid.ActualHeight);
+        }
         SyncHeatmapGridSpacing();
         ScheduleScrollToEndIfNeeded();
         DispatcherQueue.TryEnqueue(RefreshAllShareBarWidths);
@@ -312,21 +325,21 @@ public sealed partial class StatsPage : Page
             WeekdayActivityCard,
             SessionInsightsCard,
             isSideBySide,
-            rightWidth: 320);
+            rightWidth: RightColumnSideBySideWidth);
 
         ConfigureSplitPanel(
             HeatmapRightCol,
             HeatmapCard,
             DayDetailsCard,
             isSideBySide,
-            rightWidth: 320);
+            rightWidth: RightColumnSideBySideWidth);
 
         ConfigureSplitPanel(
             RecentSessionsCol,
             LeaderboardCard,
             RecentSessionsCard,
             isSideBySide,
-            rightWidth: 320);
+            rightWidth: RightColumnSideBySideWidth);
     }
 
     private static void ConfigureSplitPanel(

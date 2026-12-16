@@ -24,6 +24,8 @@ public class PcSystemInfo
     public string IntegratedGpuText { get; set; } = "—";
     public string DedicatedGpuDisplay { get; set; } = "None";
     public string IntegratedGpuDisplay { get; set; } = "None";
+    public string? DedicatedGpuLuidKey { get; set; }
+    public string? IntegratedGpuLuidKey { get; set; }
     public bool HasDedicatedGpu { get; set; }
     public bool HasIntegratedGpu { get; set; }
 
@@ -39,7 +41,7 @@ public class PcSystemInfo
     public string DriveCountText { get; set; } = "—";
     public string PartitionsText { get; set; } = "—";
 
-    // System Monitoring - CPU & RAM
+    // System Monitoring - CPU & RAM (dynamic only)
     public double CpuUsagePercent { get; set; }
     public string CpuUsageText { get; set; } = "—%";
     public string CpuTempText { get; set; } = "Temperature: — °C";
@@ -49,7 +51,7 @@ public class PcSystemInfo
     public string MemoryTotalLabel { get; set; } = "— total";
     public string MemoryAvailableText { get; set; } = "Available: — GB";
 
-    // System Monitoring - Dedicated & Integrated GPU
+    // System Monitoring - Dedicated & Integrated GPU (names cached, usage dynamic)
     public double DedicatedGpuUsagePercent { get; set; }
     public string DedicatedGpuUsageText { get; set; } = "0%";
     public string DedicatedGpuMonitorLabel { get; set; } = "Dedicated GPU";

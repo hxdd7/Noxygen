@@ -4,7 +4,6 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml;
 using Noxygen.Models;
 using Noxygen.Services;
 
@@ -34,14 +33,14 @@ public partial class SystemInfoViewModel : ObservableObject
     [ObservableProperty]
     private double _gpuBarWidth;
 
-    public async Task LoadAsync()
+    public async Task LoadAsync(bool forceRefresh = false)
     {
         if (IsRefreshing) return;
 
         try
         {
             IsRefreshing = true;
-            var loaded = await _systemInfoService.GetSystemInfoAsync();
+            var loaded = await _systemInfoService.GetSystemInfoAsync(forceRefresh);
             Info = loaded;
             UpdateBars(loaded);
             LastUpdatedText = $"Updated {DateTime.Now:HH:mm:ss}";
@@ -63,7 +62,7 @@ public partial class SystemInfoViewModel : ObservableObject
     [RelayCommand]
     private async Task RefreshAsync()
     {
-        await LoadAsync();
+        await LoadAsync(forceRefresh: true);
     }
 
     private void StartLivePolling()
@@ -98,7 +97,6 @@ public partial class SystemInfoViewModel : ObservableObject
 
     private void UpdateBars(PcSystemInfo current)
     {
-        // Track width is ~520px on wide layouts; scale cleanly from 0..100%
         const double maxWidth = 520.0;
         CpuBarWidth = Math.Clamp((current.CpuUsagePercent / 100.0) * maxWidth, 0, maxWidth);
         MemoryBarWidth = Math.Clamp((current.MemoryUsagePercent / 100.0) * maxWidth, 0, maxWidth);
