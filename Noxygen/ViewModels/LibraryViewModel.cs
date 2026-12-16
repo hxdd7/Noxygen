@@ -9,11 +9,9 @@ using Noxygen.Services.Contracts;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using Windows.Storage;
 
 namespace Noxygen.ViewModels;
 
@@ -27,7 +25,6 @@ public partial class LibraryViewModel : ObservableObject
     private readonly GameDataService _dataService = new();
     private readonly SteamMetadataService _metadataService = new();
 
-    // Internal master list to preserve un-sorted state for quick filtering/sorting
     private readonly List<Game> _masterGameList = new();
 
     private string _activeGenreFilter = string.Empty;
@@ -66,7 +63,7 @@ public partial class LibraryViewModel : ObservableObject
                 }
             }
         }
-        catch (System.Exception ex)
+        catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[LibraryViewModel Sort Load] {ex.Message}");
         }
@@ -177,20 +174,16 @@ public partial class LibraryViewModel : ObservableObject
             {
                 var newGame = dialog.CreatedGame;
 
-                // Set default launcher label if empty
                 if (string.IsNullOrWhiteSpace(newGame.Launcher))
                 {
                     newGame.Launcher = "Custom";
                 }
 
-                // Calculate total directory size if size wasn't set during creation
                 if (newGame.InstalledSizeGb == 0 && !string.IsNullOrEmpty(newGame.InstallPath) && Directory.Exists(newGame.InstallPath))
                 {
                     newGame.InstalledSizeGb = await Task.Run(() => CalculateDirectorySizeGb(newGame.InstallPath));
                 }
 
-                // Always attempt Steam lookup to get description, developer, and missing images
-                // (SteamMetadataService will leave Description empty if title isn't recognized)
                 await _metadataService.FetchMetadataForGameAsync(newGame);
 
                 _masterGameList.Add(newGame);
@@ -243,7 +236,7 @@ public partial class LibraryViewModel : ObservableObject
 
             if (result == ContentDialogResult.Primary)
             {
-                // Re-sort in case Title or Launcher was modified
+                game.HasCustomMetadata = true;
                 ApplySorting();
                 await SaveAndSyncCacheAsync();
             }
@@ -258,10 +251,8 @@ public partial class LibraryViewModel : ObservableObject
 
         try
         {
-            // 1. Load existing games from cache with null fallback
             var existingGames = await _dataService.LoadGamesAsync() ?? new List<Game>();
 
-            // 2. Map existing games safely (handles custom games without launcher labels)
             var existingMap = new Dictionary<string, Game>(StringComparer.OrdinalIgnoreCase);
             foreach (var game in existingGames)
             {
@@ -275,7 +266,6 @@ public partial class LibraryViewModel : ObservableObject
                 }
             }
 
-            // 3. Perform local scanner execution with safely handled errors
             var scannedGames = await Task.Run(() =>
             {
                 try
@@ -298,29 +288,56 @@ public partial class LibraryViewModel : ObservableObject
                 string launcherLabel = string.IsNullOrWhiteSpace(scannedGame.Launcher) ? "Custom" : scannedGame.Launcher;
                 string key = $"{scannedGame.Title}_{launcherLabel}";
 
-                Game targetGame = existingMap.TryGetValue(key, out var existing) ? existing : scannedGame;
-
-                // Safely fetch metadata without breaking scanner execution on network/API failure
-                try
+                if (existingMap.TryGetValue(key, out var existing))
                 {
-                    await _metadataService.FetchMetadataForGameAsync(targetGame);
-                }
-                catch (Exception metaEx)
-                {
-                    System.Diagnostics.Debug.WriteLine($"Metadata Fetch Error for {targetGame.Title}: {metaEx.Message}");
-                }
+                    // Update paths/size when available without clobbering user customizations
+                    if (!string.IsNullOrWhiteSpace(scannedGame.InstallPath))
+                        existing.InstallPath = scannedGame.InstallPath;
 
-                finalGameList.Add(targetGame);
-                existingMap.Remove(key);
+                    if (string.IsNullOrWhiteSpace(existing.ExecutablePath) && !string.IsNullOrWhiteSpace(scannedGame.ExecutablePath))
+                        existing.ExecutablePath = scannedGame.ExecutablePath;
+
+                    if (scannedGame.InstalledSizeGb > 0)
+                        existing.InstalledSizeGb = scannedGame.InstalledSizeGb;
+
+                    if (string.IsNullOrWhiteSpace(existing.SteamId) && !string.IsNullOrWhiteSpace(scannedGame.SteamId))
+                        existing.SteamId = scannedGame.SteamId;
+
+                    if (!existing.HasCustomMetadata)
+                    {
+                        try
+                        {
+                            await _metadataService.FetchMetadataForGameAsync(existing);
+                        }
+                        catch (Exception metaEx)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"Metadata Fetch Error for {existing.Title}: {metaEx.Message}");
+                        }
+                    }
+
+                    finalGameList.Add(existing);
+                    existingMap.Remove(key);
+                }
+                else
+                {
+                    try
+                    {
+                        await _metadataService.FetchMetadataForGameAsync(scannedGame);
+                    }
+                    catch (Exception metaEx)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"Metadata Fetch Error for {scannedGame.Title}: {metaEx.Message}");
+                    }
+
+                    finalGameList.Add(scannedGame);
+                }
             }
 
-            // 4. Preserve custom & manually added games
+            // Preserve custom & manually added games not returned by launcher scan
             finalGameList.AddRange(existingMap.Values.Where(g => g != null));
 
-            // 5. Download images locally, update disk files, and save JSON
             await _dataService.SaveGamesAsync(finalGameList);
 
-            // 6. Update master list & active view collection with active sort applied
             _masterGameList.Clear();
             _masterGameList.AddRange(finalGameList);
 
@@ -344,7 +361,6 @@ public partial class LibraryViewModel : ObservableObject
         }
         finally
         {
-            // ALWAYS reset progress spinner to unblock the UI
             IsScanning = false;
         }
     }

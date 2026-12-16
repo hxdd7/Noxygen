@@ -6,7 +6,6 @@ namespace Noxygen.Models;
 
 public partial class Game : ObservableObject
 {
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PinMenuText))]
     [NotifyPropertyChangedFor(nameof(PinMenuGlyph))]
@@ -15,6 +14,8 @@ public partial class Game : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RunAsAdminMenuText))]
     private bool _runAsAdmin;
+
+    public bool HasCustomMetadata { get; set; }
 
     public string Title { get; set; } = string.Empty;
     public string InstallPath { get; set; } = string.Empty;

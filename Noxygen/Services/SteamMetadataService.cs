@@ -28,7 +28,7 @@ public class SteamMetadataService
                 steamAppId = game.SteamId.Trim();
             }
             // 2. Fallback to API title search if SteamId is missing or invalid
-            else
+            else if (!game.HasCustomMetadata)
             {
                 steamAppId = await SearchSteamAppIdByTitleAsync(game.Title);
                 if (!string.IsNullOrEmpty(steamAppId))
@@ -37,15 +37,21 @@ public class SteamMetadataService
                 }
             }
 
-            // If no Steam ID matched, ensure description stays empty and exit
+            // If no Steam ID matched, keep existing custom or empty description
             if (string.IsNullOrEmpty(steamAppId))
             {
-                game.Description = string.Empty;
+                if (!game.HasCustomMetadata)
+                {
+                    game.Description = string.Empty;
+                }
                 return;
             }
 
-            // Apply valid vertical cover URL (600x900)
-            game.CoverArtUrl = $"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamAppId}/library_600x900.jpg";
+            // Only apply Steam cover URL when user hasn't set custom metadata or cover is missing
+            if (!game.HasCustomMetadata || string.IsNullOrWhiteSpace(game.CoverArtUrl))
+            {
+                game.CoverArtUrl = $"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamAppId}/library_600x900.jpg";
+            }
 
             // Query Steam API for metadata details
             string url = $"https://store.steampowered.com/api/appdetails?appids={steamAppId}";
@@ -60,40 +66,50 @@ public class SteamMetadataService
             {
                 var data = appData.GetProperty("data");
 
-                // Use the first non-video screenshot instead of Steam's store background
                 string? screenshotUrl = ExtractFirstScreenshotUrl(data);
-                if (!string.IsNullOrWhiteSpace(screenshotUrl))
+                if (!string.IsNullOrWhiteSpace(screenshotUrl) &&
+                    (!game.HasCustomMetadata || string.IsNullOrWhiteSpace(game.BackgroundUrl)))
                 {
                     game.BackgroundUrl = screenshotUrl;
                 }
 
                 if (data.TryGetProperty("developers", out var devs) && devs.GetArrayLength() > 0)
                 {
-                    game.Company = devs[0].GetString() ?? game.Company;
+                    string devName = devs[0].GetString() ?? string.Empty;
+                    if (!string.IsNullOrWhiteSpace(devName) &&
+                        (!game.HasCustomMetadata || string.IsNullOrWhiteSpace(game.Company)))
+                    {
+                        game.Company = devName;
+                    }
                 }
 
                 string? steamGenres = ExtractGenresString(data);
-                if (!string.IsNullOrWhiteSpace(steamGenres))
+                if (!string.IsNullOrWhiteSpace(steamGenres) &&
+                    (!game.HasCustomMetadata || string.IsNullOrWhiteSpace(game.Genre)))
                 {
                     game.Genre = steamGenres;
                 }
 
-                // Extract Steam description (stripping out any raw HTML formatting tags)
                 if (data.TryGetProperty("short_description", out var shortDesc))
                 {
-                    string rawDesc = shortDesc.GetString() ?? string.Empty;
-                    game.Description = StripHtml(rawDesc);
+                    string cleanDesc = StripHtml(shortDesc.GetString() ?? string.Empty);
+                    if (!game.HasCustomMetadata || string.IsNullOrWhiteSpace(game.Description))
+                    {
+                        game.Description = cleanDesc;
+                    }
                 }
             }
-            else
+            else if (!game.HasCustomMetadata)
             {
                 game.Description = string.Empty;
             }
         }
         catch
         {
-            // Fallback silently on network or parse failure, ensuring empty description
-            game.Description = string.Empty;
+            if (!game.HasCustomMetadata)
+            {
+                game.Description = string.Empty;
+            }
         }
     }
 
@@ -177,17 +193,11 @@ public class SteamMetadataService
         return null;
     }
 
-    /// <summary>
-    /// Removes HTML tags and converts common HTML entities into plain text for TextBlock rendering.
-    /// </summary>
     private static string StripHtml(string input)
     {
         if (string.IsNullOrWhiteSpace(input)) return string.Empty;
 
-        // Remove HTML tags
         string plainText = Regex.Replace(input, "<.*?>", string.Empty);
-
-        // Decode HTML entities (e.g., ", &, ")
         return HttpUtility.HtmlDecode(plainText).Trim();
     }
 }
