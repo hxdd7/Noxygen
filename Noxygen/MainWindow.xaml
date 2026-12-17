@@ -86,7 +86,7 @@
                         <InfoBadge Value="{x:Bind ViewModel.LibraryGameCount, Mode=OneWay}" />
                     </NavigationViewItem.InfoBadge>
                 </NavigationViewItem>
-                
+
                 <NavigationViewItem Content="Statistics" Tag="StatsPage">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE9D2;" />
@@ -99,14 +99,25 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
 
+                <NavigationViewItemSeparator x:Name="LaunchersSeparator"
+                                             Visibility="Collapsed" />
+
                 <NavigationViewItemHeader x:Name="LaunchersHeader"
                       Content="Launchers"
                       Visibility="Collapsed" />
+
+                <NavigationViewItemSeparator x:Name="PinnedGamesSeparator"
+                                             Visibility="Collapsed" />
 
                 <NavigationViewItemHeader x:Name="PinnedGamesHeader"
                       Content="Pinned Games"
                       Visibility="Collapsed" />
             </NavigationView.MenuItems>
+
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem x:Name="PlayingGameFooterItem"
+                                    Visibility="Collapsed" />
+            </NavigationView.FooterMenuItems>
 
             <Frame x:Name="ContentFrame" Navigated="ContentFrame_Navigated" />
         </NavigationView>

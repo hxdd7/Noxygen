@@ -360,13 +360,13 @@
                     <Border x:Name="HeatmapCard"
                             Grid.Row="0"
                             Grid.Column="0"
-                            Height="236"
+                            Height="244"
                             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1"
                             CornerRadius="8"
-                            Padding="18">
-                        <Grid RowSpacing="0">
+                            Padding="20">
+                        <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
@@ -383,7 +383,7 @@
                                     VerticalAlignment="Top"
                                     Background="{ThemeResource AccentFillColorDefaultBrush}" />
 
-                            <Grid Grid.Row="0">
+                            <Grid Grid.Row="0" VerticalAlignment="Top">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="36" />
                                     <ColumnDefinition Width="*" />
@@ -407,7 +407,7 @@
                                               HorizontalScrollMode="Auto"
                                               VerticalScrollMode="Disabled"
                                               ViewChanged="OnHeatmapHorizontalViewChanged">
-                                    <StackPanel HorizontalAlignment="Left" Margin="0" Spacing="10">
+                                    <StackPanel HorizontalAlignment="Left" Margin="0" Spacing="8">
 
                                         <ItemsRepeater HorizontalAlignment="Left"
                                                        Margin="0"
@@ -467,10 +467,11 @@
                             <ScrollBar x:Name="HeatmapHorizontalScrollBar"
                                        Grid.Row="1"
                                        Orientation="Horizontal"
-                                       Margin="36,0,0,0"
+                                       Visibility="Collapsed"
+                                       Margin="36,4,0,0"
                                        Scroll="OnHeatmapHorizontalScrollBarScroll" />
 
-                            <Grid Grid.Row="2" Margin="36,0,0,0" VerticalAlignment="Bottom">
+                            <Grid Grid.Row="2" Margin="36,4,0,0" VerticalAlignment="Center">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
@@ -501,12 +502,12 @@
                     <Border x:Name="DayDetailsCard"
                             Grid.Row="0"
                             Grid.Column="1"
-                            Height="236"
+                            Height="244"
                             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1"
                             CornerRadius="8"
-                            Padding="18">
+                            Padding="20">
                         <Grid RowSpacing="12">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />

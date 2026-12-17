@@ -85,7 +85,6 @@ public sealed partial class StatsPage : Page
 
     private void OnHeatmapScrollViewerLoaded(object sender, RoutedEventArgs e)
     {
-        ViewModel.SetHeatmapViewportWidth(HeatmapHorizontalScrollViewer.ActualWidth);
         SyncHeatmapGridSpacing();
         _userHasScrolledHeatmap = false;
         ScheduleScrollToEndIfNeeded();
@@ -93,7 +92,6 @@ public sealed partial class StatsPage : Page
 
     private void OnHeatmapScrollViewerSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        ViewModel.SetHeatmapViewportWidth(e.NewSize.Width);
         SyncHeatmapGridSpacing();
         _userHasScrolledHeatmap = false;
         ScheduleScrollToEndIfNeeded();

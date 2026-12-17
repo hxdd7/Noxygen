@@ -19,6 +19,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Windows.ApplicationModel.Activation;
 using Windows.Storage;
@@ -194,7 +195,6 @@ public sealed partial class LibraryPage : Page
         int columns = (int)Math.Floor((usableWidth + CardGap) / (MinCardWidth + CardGap));
         columns = Math.Clamp(columns, 1, MaxColumns);
 
-        // Full slot width includes card width + right CardGap (16px)
         double slotWidth = Math.Floor(usableWidth / columns);
         double cardWidth = Math.Max(MinCardWidth - CardGap, slotWidth - CardGap);
         slotWidth = cardWidth + CardGap;
@@ -291,8 +291,10 @@ public sealed partial class LibraryPage : Page
             Process? launchedProcess = null;
             bool isRiotLaunch = IsRiotGame(game);
             bool isRockstarLaunch = IsRockstarGame(game);
+            bool isUbisoftLaunch = IsUbisoftGame(game);
             string? epicAppId = IsEpicGame(game) ? ResolveEpicAppId(game) : null;
-            bool isLauncherHandoff = isRiotLaunch || isRockstarLaunch || !string.IsNullOrEmpty(epicAppId);
+            string? ubisoftAppId = isUbisoftLaunch ? ResolveUbisoftAppId(game) : null;
+            bool isLauncherHandoff = isRiotLaunch || isRockstarLaunch || !string.IsNullOrEmpty(epicAppId) || !string.IsNullOrEmpty(ubisoftAppId);
             string? targetExeName = ResolveTrackedProcessName(game, isRiotLaunch, isRockstarLaunch, isLauncherHandoff);
 
             mainWindow?.SetGameTrackedInApp(game, true);
@@ -307,6 +309,22 @@ public sealed partial class LibraryPage : Page
             {
                 var uri = new Uri($"com.epicgames.launcher://apps/{epicAppId}?action=launch");
                 await Windows.System.Launcher.LaunchUriAsync(uri);
+            }
+            else if (!string.IsNullOrEmpty(ubisoftAppId))
+            {
+                var uri = new Uri($"uplay://launch/{ubisoftAppId}/0");
+                await Windows.System.Launcher.LaunchUriAsync(uri);
+            }
+            else if (isUbisoftLaunch)
+            {
+                var ubiStartInfo = BuildUbisoftConnectStartInfo(game);
+                if (ubiStartInfo == null)
+                {
+                    await ShowErrorDialogAsync("Ubisoft Connect Not Found", "Could not locate UbisoftConnect.exe to launch this game.");
+                    return;
+                }
+
+                Process.Start(ubiStartInfo);
             }
             else if (isRiotLaunch)
             {
@@ -440,6 +458,68 @@ public sealed partial class LibraryPage : Page
     private static bool IsEpicGame(Game game) =>
         !string.IsNullOrWhiteSpace(game.Launcher) &&
         game.Launcher.StartsWith("Epic", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsUbisoftGame(Game game)
+    {
+        if (!string.IsNullOrWhiteSpace(game.Launcher) &&
+            game.Launcher.StartsWith("Ubisoft", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(game.ExecutablePath) &&
+            (game.ExecutablePath.StartsWith("uplay://", StringComparison.OrdinalIgnoreCase) ||
+             game.ExecutablePath.Contains("Ubisoft", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        return !string.IsNullOrWhiteSpace(game.InstallPath) &&
+               game.InstallPath.Contains("Ubisoft", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string? ResolveUbisoftAppId(Game game)
+    {
+        if (!string.IsNullOrWhiteSpace(game.AppId))
+        {
+            string raw = game.AppId.Trim();
+            var match = Regex.Match(raw, @"uplay://launch/(\d+)", RegexOptions.IgnoreCase);
+            return match.Success ? match.Groups[1].Value : raw;
+        }
+
+        if (!string.IsNullOrWhiteSpace(game.ExecutablePath))
+        {
+            var match = Regex.Match(game.ExecutablePath.Trim(), @"uplay://launch/(\d+)", RegexOptions.IgnoreCase);
+            if (match.Success)
+            {
+                game.AppId = match.Groups[1].Value;
+                return game.AppId;
+            }
+        }
+
+        return null;
+    }
+
+    private static ProcessStartInfo? BuildUbisoftConnectStartInfo(Game game)
+    {
+        var launchers = LauncherScanner.ScanInstalledLaunchers();
+        var ubiLauncher = launchers.FirstOrDefault(l =>
+            l != null &&
+            (l.Name?.Contains("Ubisoft", StringComparison.OrdinalIgnoreCase) == true ||
+             l.ExecutablePath?.EndsWith("UbisoftConnect.exe", StringComparison.OrdinalIgnoreCase) == true));
+
+        if (string.IsNullOrWhiteSpace(ubiLauncher?.ExecutablePath) || !File.Exists(ubiLauncher.ExecutablePath))
+        {
+            return null;
+        }
+
+        return new ProcessStartInfo
+        {
+            FileName = ubiLauncher.ExecutablePath,
+            WorkingDirectory = Path.GetDirectoryName(ubiLauncher.ExecutablePath) ?? string.Empty,
+            UseShellExecute = true
+        };
+    }
 
     private static bool IsRockstarGame(Game game)
     {

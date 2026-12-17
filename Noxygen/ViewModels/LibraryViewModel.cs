@@ -254,6 +254,7 @@ public partial class LibraryViewModel : ObservableObject
             var existingGames = await _dataService.LoadGamesAsync() ?? new List<Game>();
 
             var existingMap = new Dictionary<string, Game>(StringComparer.OrdinalIgnoreCase);
+            var existingByTitle = new Dictionary<string, Game>(StringComparer.OrdinalIgnoreCase);
             foreach (var game in existingGames)
             {
                 if (game == null || string.IsNullOrWhiteSpace(game.Title)) continue;
@@ -263,6 +264,12 @@ public partial class LibraryViewModel : ObservableObject
                 if (!existingMap.ContainsKey(key))
                 {
                     existingMap[key] = game;
+                }
+
+                string normalizedTitle = game.Title.Trim();
+                if (!existingByTitle.ContainsKey(normalizedTitle))
+                {
+                    existingByTitle[normalizedTitle] = game;
                 }
             }
 
@@ -287,14 +294,24 @@ public partial class LibraryViewModel : ObservableObject
 
                 string launcherLabel = string.IsNullOrWhiteSpace(scannedGame.Launcher) ? "Custom" : scannedGame.Launcher;
                 string key = $"{scannedGame.Title}_{launcherLabel}";
+                string normalizedTitle = scannedGame.Title.Trim();
 
-                if (existingMap.TryGetValue(key, out var existing))
+                if (!existingMap.TryGetValue(key, out var existing) &&
+                    existingByTitle.TryGetValue(normalizedTitle, out var titleMatch))
                 {
-                    // Update paths/size when available without clobbering user customizations
+                    existing = titleMatch;
+                    string oldLauncher = string.IsNullOrWhiteSpace(existing.Launcher) ? "Custom" : existing.Launcher;
+                    existingMap.Remove($"{existing.Title}_{oldLauncher}");
+                    existingByTitle.Remove(normalizedTitle);
+                }
+
+                if (existing != null)
+                {
                     if (!string.IsNullOrWhiteSpace(scannedGame.InstallPath))
                         existing.InstallPath = scannedGame.InstallPath;
 
-                    if (string.IsNullOrWhiteSpace(existing.ExecutablePath) && !string.IsNullOrWhiteSpace(scannedGame.ExecutablePath))
+                    if (!string.IsNullOrWhiteSpace(scannedGame.ExecutablePath) &&
+                        (string.IsNullOrWhiteSpace(existing.ExecutablePath) || !File.Exists(existing.ExecutablePath)))
                         existing.ExecutablePath = scannedGame.ExecutablePath;
 
                     if (scannedGame.InstalledSizeGb > 0)
@@ -302,6 +319,17 @@ public partial class LibraryViewModel : ObservableObject
 
                     if (string.IsNullOrWhiteSpace(existing.SteamId) && !string.IsNullOrWhiteSpace(scannedGame.SteamId))
                         existing.SteamId = scannedGame.SteamId;
+
+                    if (!string.IsNullOrWhiteSpace(scannedGame.AppId))
+                        existing.AppId = scannedGame.AppId;
+
+                    if (string.Equals(scannedGame.Launcher, "Ubisoft Connect", StringComparison.OrdinalIgnoreCase) &&
+                        (string.IsNullOrWhiteSpace(existing.Launcher) ||
+                         string.Equals(existing.Launcher, "Custom", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(existing.Launcher, "Ubisoft", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        existing.Launcher = scannedGame.Launcher;
+                    }
 
                     if (!existing.HasCustomMetadata)
                     {

@@ -32,6 +32,7 @@ public class GameScanner
         try { games.AddRange(ScanGogGames()); } catch (Exception ex) { Debug.WriteLine($"GOG Scan Failure: {ex.Message}"); }
         try { games.AddRange(ScanRiotGames()); } catch (Exception ex) { Debug.WriteLine($"Riot Scan Failure: {ex.Message}"); }
         try { games.AddRange(ScanRockstarGames()); } catch (Exception ex) { Debug.WriteLine($"Rockstar Scan Failure: {ex.Message}"); }
+        try { games.AddRange(ScanUbisoftGames()); } catch (Exception ex) { Debug.WriteLine($"Ubisoft Scan Failure: {ex.Message}"); }
 
         var uniqueGames = games
             .Where(g => g != null && !string.IsNullOrWhiteSpace(g.Title))
@@ -459,6 +460,203 @@ public class GameScanner
         }
 
         return games;
+    }
+    #endregion
+
+    #region Ubisoft Connect Detection
+    private List<Game> ScanUbisoftGames()
+    {
+        var games = new List<Game>();
+        var shortcutIdByFolder = LoadUbisoftShortcutGameIds();
+
+        var installRoots = new[]
+        {
+            Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs"),
+            Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Ubisoft\Launcher\Installs")
+        };
+
+        foreach (var installsKey in installRoots)
+        {
+            if (installsKey == null) continue;
+
+            using (installsKey)
+            {
+                foreach (var gameId in installsKey.GetSubKeyNames())
+                {
+                    try
+                    {
+                        using var gameKey = installsKey.OpenSubKey(gameId);
+                        if (gameKey == null) continue;
+
+                        string? installPath = (gameKey.GetValue("InstallDir") as string)
+                                          ?? (gameKey.GetValue("InstallFolder") as string);
+
+                        if (string.IsNullOrWhiteSpace(installPath) || !Directory.Exists(installPath))
+                            continue;
+
+                        string normalizedPath = Path.GetFullPath(installPath).TrimEnd('\\');
+                        string folderName = Path.GetFileName(normalizedPath);
+                        string title = FormatUbisoftTitle(folderName);
+                        string exePath = FindPrimaryExecutable(normalizedPath, title);
+
+                        double sizeGb = CalculateDirectorySizeGb(normalizedPath);
+                        if (sizeGb <= 0.0 && string.IsNullOrWhiteSpace(exePath))
+                            continue;
+
+                        string resolvedId = gameId.Trim();
+                        if (string.IsNullOrWhiteSpace(resolvedId) &&
+                            shortcutIdByFolder.TryGetValue(folderName, out var mappedId))
+                        {
+                            resolvedId = mappedId;
+                        }
+
+                        if (games.Exists(g =>
+                                g.Title.Equals(title, StringComparison.OrdinalIgnoreCase) ||
+                                (!string.IsNullOrWhiteSpace(resolvedId) &&
+                                 string.Equals(g.AppId, resolvedId, StringComparison.OrdinalIgnoreCase))))
+                        {
+                            continue;
+                        }
+
+                        games.Add(new Game
+                        {
+                            Title = title,
+                            AppId = resolvedId,
+                            InstallPath = normalizedPath,
+                            ExecutablePath = exePath,
+                            InstalledSizeGb = sizeGb,
+                            Launcher = "Ubisoft Connect"
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"[UBISOFT REGISTRY ERROR]: {ex.Message}");
+                    }
+                }
+            }
+        }
+
+        // Fallback scan across Ubisoft launcher folders and fixed drives if registry misses an install
+        var candidateGameDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        string? ubiLauncherDir = (Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\Ubisoft\Launcher")?.GetValue("InstallDir") as string)
+                              ?? (Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Ubisoft\Launcher")?.GetValue("InstallDir") as string);
+
+        if (!string.IsNullOrWhiteSpace(ubiLauncherDir))
+        {
+            candidateGameDirs.Add(Path.Combine(ubiLauncherDir, "games"));
+        }
+
+        try
+        {
+            foreach (var drive in DriveInfo.GetDrives())
+            {
+                if (!drive.IsReady || drive.DriveType != DriveType.Fixed) continue;
+                string root = drive.RootDirectory.FullName;
+                candidateGameDirs.Add(Path.Combine(root, "Program Files (x86)", "Ubisoft", "Ubisoft Game Launcher", "games"));
+                candidateGameDirs.Add(Path.Combine(root, "Program Files", "Ubisoft", "Ubisoft Game Launcher", "games"));
+                candidateGameDirs.Add(Path.Combine(root, "Ubisoft", "Ubisoft Game Launcher", "games"));
+                candidateGameDirs.Add(Path.Combine(root, "Ubisoft Games"));
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[UBISOFT DRIVE SCAN ERROR]: {ex.Message}");
+        }
+
+        foreach (string gamesRoot in candidateGameDirs)
+        {
+            if (!Directory.Exists(gamesRoot)) continue;
+
+            foreach (string gameDir in Directory.GetDirectories(gamesRoot))
+            {
+                try
+                {
+                    string normalizedPath = Path.GetFullPath(gameDir).TrimEnd('\\');
+                    string folderName = Path.GetFileName(normalizedPath);
+                    string title = FormatUbisoftTitle(folderName);
+
+                    if (games.Exists(g => g.Title.Equals(title, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+
+                    string exePath = FindPrimaryExecutable(normalizedPath, title);
+                    double sizeGb = CalculateDirectorySizeGb(normalizedPath);
+                    if (sizeGb <= 0.0 && string.IsNullOrWhiteSpace(exePath))
+                        continue;
+
+                    shortcutIdByFolder.TryGetValue(folderName, out string? mappedId);
+
+                    games.Add(new Game
+                    {
+                        Title = title,
+                        AppId = mappedId ?? string.Empty,
+                        InstallPath = normalizedPath,
+                        ExecutablePath = exePath,
+                        InstalledSizeGb = sizeGb,
+                        Launcher = "Ubisoft Connect"
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[UBISOFT FOLDER SCAN ERROR]: {ex.Message}");
+                }
+            }
+        }
+
+        return games;
+    }
+
+    private static Dictionary<string, string> LoadUbisoftShortcutGameIds()
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        try
+        {
+            var shortcutFolders = new[]
+            {
+                Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Start Menu\Programs"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Microsoft\Windows\Start Menu\Programs")
+            };
+
+            foreach (string folder in shortcutFolders.Where(Directory.Exists))
+            {
+                foreach (string urlFile in Directory.GetFiles(folder, "*.url", SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        string content = File.ReadAllText(urlFile);
+                        var match = Regex.Match(content, @"URL\s*=\s*uplay://launch/(\d+)", RegexOptions.IgnoreCase);
+                        if (!match.Success) continue;
+
+                        string gameId = match.Groups[1].Value.Trim();
+                        string nameKey = Path.GetFileNameWithoutExtension(urlFile).Trim();
+                        if (!string.IsNullOrWhiteSpace(nameKey) && !map.ContainsKey(nameKey))
+                        {
+                            map[nameKey] = gameId;
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore unreadable shortcut files
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Ignore shortcut lookup errors
+        }
+
+        return map;
+    }
+
+    private static string FormatUbisoftTitle(string folderName)
+    {
+        if (string.IsNullOrWhiteSpace(folderName)) return string.Empty;
+        string cleaned = folderName.Replace('_', ' ').Replace('-', ' ').Trim();
+        return Regex.Replace(cleaned, @"\s+", " ");
     }
     #endregion
 

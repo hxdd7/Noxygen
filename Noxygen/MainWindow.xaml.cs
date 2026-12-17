@@ -56,8 +56,9 @@ public partial class MainWindow : Window
     private int _placeholderIndex;
     private bool _isPlaceholderTransitioning;
 
-    // Dynamic game sidebar tab
+    // Dynamic game sidebar tab & active playing game
     private NavigationViewItem? _dynamicGameNavItem;
+    private Game? _activePlayingGame;
 
     public MainWindow()
     {
@@ -182,15 +183,24 @@ public partial class MainWindow : Window
     {
         if (!SettingsViewModel.ShouldTrackExternalGameLaunches())
         {
-            _externalGameWatcher?.Stop();
+            if (_externalGameWatcher != null)
+            {
+                _externalGameWatcher.ExternalSessionRecorded -= OnExternalGameSessionRecorded;
+                _externalGameWatcher.ActivePlayingGameChanged -= OnExternalActivePlayingGameChanged;
+                _externalGameWatcher.Stop();
+            }
             return;
         }
 
         if (_externalGameWatcher == null)
         {
             _externalGameWatcher = new ExternalGameWatcherService();
-            _externalGameWatcher.ExternalSessionRecorded += OnExternalGameSessionRecorded;
         }
+
+        _externalGameWatcher.ExternalSessionRecorded -= OnExternalGameSessionRecorded;
+        _externalGameWatcher.ExternalSessionRecorded += OnExternalGameSessionRecorded;
+        _externalGameWatcher.ActivePlayingGameChanged -= OnExternalActivePlayingGameChanged;
+        _externalGameWatcher.ActivePlayingGameChanged += OnExternalActivePlayingGameChanged;
 
         _externalGameWatcher.Start(() => _cachedGames);
     }
@@ -200,6 +210,7 @@ public partial class MainWindow : Window
         if (_externalGameWatcher != null)
         {
             _externalGameWatcher.ExternalSessionRecorded -= OnExternalGameSessionRecorded;
+            _externalGameWatcher.ActivePlayingGameChanged -= OnExternalActivePlayingGameChanged;
             _externalGameWatcher.Dispose();
             _externalGameWatcher = null;
         }
@@ -221,12 +232,129 @@ public partial class MainWindow : Window
         });
     }
 
+    private void OnExternalActivePlayingGameChanged(Game? externalPlayingGame)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_activePlayingGame == null || externalPlayingGame != null)
+            {
+                ApplyActivePlayingGame(externalPlayingGame);
+            }
+        });
+    }
+
+    public void SetActivePlayingGame(Game? game)
+    {
+        DispatcherQueue.TryEnqueue(() => ApplyActivePlayingGame(game));
+    }
+
+    public void ClearActivePlayingGame(Game? game)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (game == null || _activePlayingGame == null || IsSameGame(_activePlayingGame, game))
+            {
+                var fallback = _externalGameWatcher?.CurrentPlayingGame;
+                ApplyActivePlayingGame(fallback != null && !IsSameGame(fallback, game!) ? fallback : null);
+            }
+        });
+    }
+
+    private void ApplyActivePlayingGame(Game? game)
+    {
+        if (game != null && string.IsNullOrWhiteSpace(game.Title))
+        {
+            game = null;
+        }
+
+        if ((_activePlayingGame == null && game == null) ||
+            (_activePlayingGame != null && game != null && IsSameGame(_activePlayingGame, game)))
+        {
+            return;
+        }
+
+        _activePlayingGame = game;
+        SyncPinnedSidebarItems();
+        SyncFooterPlayingGameItem();
+    }
+
+    private void SyncFooterPlayingGameItem()
+    {
+        if (PlayingGameFooterItem == null) return;
+
+        if (_activePlayingGame == null)
+        {
+            PlayingGameFooterItem.Visibility = Visibility.Collapsed;
+            PlayingGameFooterItem.Content = null;
+            PlayingGameFooterItem.Icon = null;
+            PlayingGameFooterItem.Tag = null;
+            if (NavView.SelectedItem == PlayingGameFooterItem)
+            {
+                NavView.SelectedItem = NavView.MenuItems
+                    .OfType<NavigationViewItem>()
+                    .FirstOrDefault(i => i.Tag?.ToString() == "LibraryPage");
+            }
+            return;
+        }
+
+        PlayingGameFooterItem.Content = _activePlayingGame.Title;
+        PlayingGameFooterItem.Icon = CreateGameIconElement(_activePlayingGame);
+        PlayingGameFooterItem.Tag = _activePlayingGame;
+        PlayingGameFooterItem.Visibility = Visibility.Visible;
+    }
+
+    private static IconElement CreateGameIconElement(Game game)
+    {
+        string? imagePath = !string.IsNullOrWhiteSpace(game.IconUrl)
+            ? game.IconUrl
+            : (!string.IsNullOrWhiteSpace(game.CoverArtUrl) ? game.CoverArtUrl : game.BackgroundUrl);
+
+        if (!string.IsNullOrWhiteSpace(imagePath))
+        {
+            try
+            {
+                return new ImageIcon
+                {
+                    Source = new BitmapImage(new Uri(imagePath)),
+                    Width = 20,
+                    Height = 20
+                };
+            }
+            catch
+            {
+                // Fallback below
+            }
+        }
+
+        return new FontIcon { Glyph = "\uE7FC", FontSize = 16 };
+    }
+
+    private static bool IsSameGame(Game a, Game b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+
+        if (!string.IsNullOrWhiteSpace(a.ExecutablePath) && !string.IsNullOrWhiteSpace(b.ExecutablePath) &&
+            string.Equals(a.ExecutablePath.Trim(), b.ExecutablePath.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return string.Equals(a.Title?.Trim(), b.Title?.Trim(), StringComparison.OrdinalIgnoreCase) &&
+               string.Equals(a.Launcher?.Trim(), b.Launcher?.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
     public void SetGameTrackedInApp(Game? game, bool isTracked)
     {
         if (isTracked)
+        {
             _externalGameWatcher?.MarkGameTrackedInApp(game);
+            SetActivePlayingGame(game);
+        }
         else
+        {
             _externalGameWatcher?.UnmarkGameTrackedInApp(game);
+            ClearActivePlayingGame(game);
+        }
     }
 
     private void LoadTitleBarIcon()
@@ -343,6 +471,7 @@ public partial class MainWindow : Window
     {
         SyncLauncherSidebarItems();
         SyncPinnedSidebarItems();
+        SyncFooterPlayingGameItem();
 
         var libraryItem = NavView.MenuItems
             .OfType<NavigationViewItem>()
@@ -368,6 +497,7 @@ public partial class MainWindow : Window
         if (NavView != null)
         {
             SyncPinnedSidebarItems();
+            SyncFooterPlayingGameItem();
         }
     }
 
@@ -378,15 +508,21 @@ public partial class MainWindow : Window
     {
         if (game == null) return;
 
+        if (_activePlayingGame != null && IsSameGame(_activePlayingGame, game) && PlayingGameFooterItem != null)
+        {
+            RemoveGameDetailsTab();
+            NavView.SelectedItem = PlayingGameFooterItem;
+            ContentFrame.Navigate(typeof(GameDetailsPage), _activePlayingGame);
+            return;
+        }
+
         // Check if this game already exists as a pinned sidebar item
         var existingPinnedItem = NavView.MenuItems
             .OfType<NavigationViewItem>()
             .FirstOrDefault(item =>
                 item != _dynamicGameNavItem &&
                 item.Tag is Game pinnedGame &&
-                (ReferenceEquals(pinnedGame, game) ||
-                 (string.Equals(pinnedGame.Title, game.Title, StringComparison.OrdinalIgnoreCase) &&
-                  string.Equals(pinnedGame.Launcher ?? string.Empty, game.Launcher ?? string.Empty, StringComparison.OrdinalIgnoreCase))));
+                IsSameGame(pinnedGame, game));
 
         if (existingPinnedItem != null)
         {
@@ -402,30 +538,10 @@ public partial class MainWindow : Window
             _dynamicGameNavItem = null;
         }
 
-        IconElement iconElement = new FontIcon { Glyph = "\uE7FC" };
-        string? imagePath = !string.IsNullOrWhiteSpace(game.IconUrl)
-            ? game.IconUrl
-            : (!string.IsNullOrWhiteSpace(game.CoverArtUrl) ? game.CoverArtUrl : game.BackgroundUrl);
-
-        if (!string.IsNullOrWhiteSpace(imagePath))
-        {
-            try
-            {
-                iconElement = new ImageIcon
-                {
-                    Source = new BitmapImage(new Uri(imagePath))
-                };
-            }
-            catch
-            {
-                iconElement = new FontIcon { Glyph = "\uE7FC" };
-            }
-        }
-
         _dynamicGameNavItem = new NavigationViewItem
         {
             Content = game.Title,
-            Icon = iconElement,
+            Icon = CreateGameIconElement(game),
             Tag = game
         };
 
@@ -490,7 +606,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            // Handle both pinned games and the temporary dynamic game tab
+            // Handle footer playing item, pinned games, and the temporary dynamic game tab
             if (item.Tag is Game game)
             {
                 if (item != _dynamicGameNavItem)
@@ -959,48 +1075,28 @@ public partial class MainWindow : Window
             NavView.MenuItems.Remove(item);
         }
 
-        // 2. Toggle subtitle header visibility
-        PinnedGamesHeader.Visibility = ViewModel.HasPinnedGames ? Visibility.Visible : Visibility.Collapsed;
+        // 2. Temporarily exclude currently playing game from Pinned Games while shown in footer
+        var visiblePinnedGames = ViewModel.PinnedGames
+            .Where(g => g != null && (_activePlayingGame == null || !IsSameGame(g, _activePlayingGame)))
+            .ToList();
 
-        // 3. Populate updated pinned games in A -> Z order with their custom icons or fallback glyph
+        // 3. Toggle subtitle header & separator visibility
+        var pinnedVisibility = visiblePinnedGames.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PinnedGamesSeparator.Visibility = pinnedVisibility;
+        PinnedGamesHeader.Visibility = pinnedVisibility;
+
+        // 4. Populate updated pinned games in A -> Z order
         int insertIndex = NavView.MenuItems.IndexOf(PinnedGamesHeader) + 1;
 
-        foreach (var game in ViewModel.PinnedGames)
+        foreach (var game in visiblePinnedGames)
         {
-            if (game == null) continue;
-
-            IconElement iconElement;
-
-            // Use IconUrl if available, otherwise fall back to the controller FontIcon
-            if (!string.IsNullOrWhiteSpace(game.IconUrl))
-            {
-                try
-                {
-                    iconElement = new ImageIcon
-                    {
-                        Source = new BitmapImage(new Uri(game.IconUrl)),
-                        Width = 20,   // Match size explicitly 
-                        Height = 20
-                    };
-                }
-                catch
-                {
-                    iconElement = new FontIcon { Glyph = "\uE7FC", FontSize = 16 };
-                }
-            }
-            else
-            {
-                iconElement = new FontIcon { Glyph = "\uE7FC", FontSize = 16 };
-            }
-
             var navItem = new NavigationViewItem
             {
                 Content = game.Title,
                 Tag = game,
-                Icon = iconElement
+                Icon = CreateGameIconElement(game)
             };
 
-            // Insert in forward order right after PinnedGamesHeader so temporary dynamic tabs stay at the bottom
             if (insertIndex > 0 && insertIndex <= NavView.MenuItems.Count)
             {
                 NavView.MenuItems.Insert(insertIndex++, navItem);
@@ -1011,7 +1107,7 @@ public partial class MainWindow : Window
             }
         }
 
-        // 4. Sync the Windows taskbar right-click Jump List
+        // 5. Sync the Windows taskbar right-click Jump List
         UpdateTaskbarJumpList();
     }
 
@@ -1030,7 +1126,9 @@ public partial class MainWindow : Window
         }
 
         var savedLaunchers = _launcherService.LoadLaunchersSync();
-        LaunchersHeader.Visibility = savedLaunchers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var launchersVisibility = savedLaunchers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        LaunchersSeparator.Visibility = launchersVisibility;
+        LaunchersHeader.Visibility = launchersVisibility;
 
         int insertIndex = NavView.MenuItems.IndexOf(LaunchersHeader) + 1;
         bool updatedAnyCachedIcon = false;
@@ -1040,7 +1138,6 @@ public partial class MainWindow : Window
             IconElement iconElement;
             string iconPath = launcher.IconPath;
 
-            // Extract and cache icon from .exe if missing, stale, or still pointing at legacy bundled assets
             bool isLegacyBundledAsset = !string.IsNullOrWhiteSpace(iconPath) &&
                                         iconPath.StartsWith("ms-appx:///Assets/Launchers/", StringComparison.OrdinalIgnoreCase);
 
@@ -1057,7 +1154,6 @@ public partial class MainWindow : Window
                 }
             }
 
-            // Load the cached image icon
             if (!string.IsNullOrWhiteSpace(iconPath))
             {
                 try
@@ -1131,7 +1227,6 @@ public partial class MainWindow : Window
             jumpList.SystemGroupKind = JumpListSystemGroupKind.None;
             jumpList.Items.Clear();
 
-            // 1. Required anchor in the default "Tasks" section
             var libraryTask = JumpListItem.CreateWithArguments("--open-library", "Open Library");
             libraryTask.Description = "Open Noxygen Library";
             string appLogoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Noxygen.png");
@@ -1141,7 +1236,6 @@ public partial class MainWindow : Window
             }
             jumpList.Items.Add(libraryTask);
 
-            // 2. Read saved mode (0 = Pinned Games, 1 = Recent Games)
             int jumpListMode = GetIntSetting("JumpListDisplayMode", 0);
 
             if (jumpListMode == 1)
@@ -1152,7 +1246,6 @@ public partial class MainWindow : Window
                 {
                     if (string.IsNullOrWhiteSpace(title)) continue;
 
-                    // Check if the recent game is also in PinnedGames to grab its custom icon if available
                     var matchingGame = ViewModel.PinnedGames.FirstOrDefault(g => string.Equals(g.Title, title, StringComparison.OrdinalIgnoreCase));
 
                     var item = JumpListItem.CreateWithArguments($"--launch-game \"{title}\"", title);

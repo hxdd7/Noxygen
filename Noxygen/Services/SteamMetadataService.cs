@@ -14,103 +14,151 @@ public class SteamMetadataService
 {
     private static readonly HttpClient _httpClient = new();
 
+    static SteamMetadataService()
+    {
+        if (!_httpClient.DefaultRequestHeaders.Contains("User-Agent"))
+        {
+            _httpClient.DefaultRequestHeaders.Add(
+                "User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
+        }
+    }
+
     public async Task FetchMetadataForGameAsync(Game game)
     {
         if (game == null) return;
 
         try
         {
-            string? steamAppId = null;
+            string? matchedAppId = null;
+            JsonElement? matchedData = null;
 
-            // 1. Check if valid numeric SteamId exists on the model
-            if (!string.IsNullOrWhiteSpace(game.SteamId) && long.TryParse(game.SteamId, out _))
+            // 1. Try existing SteamId or numeric AppId first
+            var initialIds = new List<string>();
+            if (!string.IsNullOrWhiteSpace(game.SteamId) && long.TryParse(game.SteamId.Trim(), out _))
             {
-                steamAppId = game.SteamId.Trim();
+                initialIds.Add(game.SteamId.Trim());
             }
-            // 2. Fallback to API title search if SteamId is missing or invalid
-            else if (!game.HasCustomMetadata)
+            if (!string.IsNullOrWhiteSpace(game.AppId) && long.TryParse(game.AppId.Trim(), out _))
             {
-                steamAppId = await SearchSteamAppIdByTitleAsync(game.Title);
-                if (!string.IsNullOrEmpty(steamAppId))
+                string trimmedAppId = game.AppId.Trim();
+                if (!initialIds.Contains(trimmedAppId))
                 {
-                    game.SteamId = steamAppId;
+                    initialIds.Add(trimmedAppId);
                 }
             }
 
-            // If no Steam ID matched, keep existing custom or empty description
-            if (string.IsNullOrEmpty(steamAppId))
+            foreach (string candidateId in initialIds)
             {
-                if (!game.HasCustomMetadata)
+                var data = await TryFetchAppDetailsAsync(candidateId);
+                if (data.HasValue)
+                {
+                    matchedAppId = candidateId;
+                    matchedData = data.Value;
+                    break;
+                }
+            }
+
+            // 2. Fallback to Steam title search when no ID matched or existing ID wasn't a valid Steam app
+            if (!matchedData.HasValue && !string.IsNullOrWhiteSpace(game.Title))
+            {
+                var searchCandidateIds = await SearchSteamAppIdsByTitleAsync(game.Title);
+                foreach (string candidateId in searchCandidateIds)
+                {
+                    var data = await TryFetchAppDetailsAsync(candidateId);
+                    if (data.HasValue)
+                    {
+                        matchedAppId = candidateId;
+                        matchedData = data.Value;
+                        if (string.IsNullOrWhiteSpace(game.SteamId))
+                        {
+                            game.SteamId = candidateId;
+                        }
+                        break;
+                    }
+                }
+            }
+
+            if (string.IsNullOrEmpty(matchedAppId) || !matchedData.HasValue)
+            {
+                if (!game.HasCustomMetadata && string.IsNullOrWhiteSpace(game.Description))
                 {
                     game.Description = string.Empty;
                 }
                 return;
             }
 
-            // Only apply Steam cover URL when user hasn't set custom metadata or cover is missing
+            var dataElement = matchedData.Value;
+
             if (!game.HasCustomMetadata || string.IsNullOrWhiteSpace(game.CoverArtUrl))
             {
-                game.CoverArtUrl = $"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamAppId}/library_600x900.jpg";
+                game.CoverArtUrl = $"https://cdn.cloudflare.steamstatic.com/steam/apps/{matchedAppId}/library_600x900.jpg";
             }
 
-            // Query Steam API for metadata details
-            string url = $"https://store.steampowered.com/api/appdetails?appids={steamAppId}";
+            string? screenshotUrl = ExtractFirstScreenshotUrl(dataElement);
+            if (!string.IsNullOrWhiteSpace(screenshotUrl) &&
+                (!game.HasCustomMetadata || string.IsNullOrWhiteSpace(game.BackgroundUrl)))
+            {
+                game.BackgroundUrl = screenshotUrl;
+            }
+
+            if (dataElement.TryGetProperty("developers", out var devs) && devs.GetArrayLength() > 0)
+            {
+                string devName = devs[0].GetString() ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(devName) &&
+                    (!game.HasCustomMetadata || string.IsNullOrWhiteSpace(game.Company)))
+                {
+                    game.Company = devName;
+                }
+            }
+
+            string? steamGenres = ExtractGenresString(dataElement);
+            if (!string.IsNullOrWhiteSpace(steamGenres) &&
+                (!game.HasCustomMetadata || string.IsNullOrWhiteSpace(game.Genre)))
+            {
+                game.Genre = steamGenres;
+            }
+
+            if (dataElement.TryGetProperty("short_description", out var shortDesc))
+            {
+                string cleanDesc = StripHtml(shortDesc.GetString() ?? string.Empty);
+                if (!string.IsNullOrWhiteSpace(cleanDesc) &&
+                    (!game.HasCustomMetadata || string.IsNullOrWhiteSpace(game.Description)))
+                {
+                    game.Description = cleanDesc;
+                }
+            }
+        }
+        catch
+        {
+            if (!game.HasCustomMetadata && string.IsNullOrWhiteSpace(game.Description))
+            {
+                game.Description = string.Empty;
+            }
+        }
+    }
+
+    private async Task<JsonElement?> TryFetchAppDetailsAsync(string appId)
+    {
+        try
+        {
+            string url = $"https://store.steampowered.com/api/appdetails?appids={appId}&l=english&cc=US";
             string json = await _httpClient.GetStringAsync(url);
 
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
 
-            if (root.TryGetProperty(steamAppId, out var appData) &&
+            if (root.TryGetProperty(appId, out var appData) &&
                 appData.TryGetProperty("success", out var success) &&
-                success.GetBoolean())
+                success.GetBoolean() &&
+                appData.TryGetProperty("data", out var data))
             {
-                var data = appData.GetProperty("data");
-
-                string? screenshotUrl = ExtractFirstScreenshotUrl(data);
-                if (!string.IsNullOrWhiteSpace(screenshotUrl) &&
-                    (!game.HasCustomMetadata || string.IsNullOrWhiteSpace(game.BackgroundUrl)))
-                {
-                    game.BackgroundUrl = screenshotUrl;
-                }
-
-                if (data.TryGetProperty("developers", out var devs) && devs.GetArrayLength() > 0)
-                {
-                    string devName = devs[0].GetString() ?? string.Empty;
-                    if (!string.IsNullOrWhiteSpace(devName) &&
-                        (!game.HasCustomMetadata || string.IsNullOrWhiteSpace(game.Company)))
-                    {
-                        game.Company = devName;
-                    }
-                }
-
-                string? steamGenres = ExtractGenresString(data);
-                if (!string.IsNullOrWhiteSpace(steamGenres) &&
-                    (!game.HasCustomMetadata || string.IsNullOrWhiteSpace(game.Genre)))
-                {
-                    game.Genre = steamGenres;
-                }
-
-                if (data.TryGetProperty("short_description", out var shortDesc))
-                {
-                    string cleanDesc = StripHtml(shortDesc.GetString() ?? string.Empty);
-                    if (!game.HasCustomMetadata || string.IsNullOrWhiteSpace(game.Description))
-                    {
-                        game.Description = cleanDesc;
-                    }
-                }
-            }
-            else if (!game.HasCustomMetadata)
-            {
-                game.Description = string.Empty;
+                return data.Clone();
             }
         }
-        catch
-        {
-            if (!game.HasCustomMetadata)
-            {
-                game.Description = string.Empty;
-            }
-        }
+        catch { }
+
+        return null;
     }
 
     private static string? ExtractGenresString(JsonElement data)
@@ -171,9 +219,10 @@ public class SteamMetadataService
         return null;
     }
 
-    private async Task<string?> SearchSteamAppIdByTitleAsync(string title)
+    private async Task<List<string>> SearchSteamAppIdsByTitleAsync(string title)
     {
-        if (string.IsNullOrWhiteSpace(title)) return null;
+        var results = new List<string>();
+        if (string.IsNullOrWhiteSpace(title)) return results;
 
         try
         {
@@ -183,14 +232,34 @@ public class SteamMetadataService
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
 
-            if (root.TryGetProperty("items", out var items) && items.GetArrayLength() > 0)
+            if (root.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
             {
-                return items[0].GetProperty("id").GetInt32().ToString();
+                // Prefer exact title matches first
+                foreach (var item in items.EnumerateArray())
+                {
+                    if (item.TryGetProperty("id", out var idProp) && idProp.TryGetInt32(out int appId) &&
+                        item.TryGetProperty("name", out var nameProp) &&
+                        string.Equals(nameProp.GetString()?.Trim(), title.Trim(), StringComparison.OrdinalIgnoreCase))
+                    {
+                        string idStr = appId.ToString();
+                        if (!results.Contains(idStr)) results.Add(idStr);
+                    }
+                }
+
+                // Then include remaining search hits
+                foreach (var item in items.EnumerateArray())
+                {
+                    if (item.TryGetProperty("id", out var idProp) && idProp.TryGetInt32(out int appId))
+                    {
+                        string idStr = appId.ToString();
+                        if (!results.Contains(idStr)) results.Add(idStr);
+                    }
+                }
             }
         }
         catch { }
 
-        return null;
+        return results;
     }
 
     private static string StripHtml(string input)

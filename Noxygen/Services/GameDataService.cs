@@ -56,7 +56,7 @@ public class GameDataService
         var savedGames = await LoadGamesAsync();
         var savedMap = savedGames
             .Where(g => !string.IsNullOrWhiteSpace(g.Title))
-            .GroupBy(g => g.Title, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(g => g.Title.Trim(), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
         // 2. Scan system for launcher installations
@@ -69,24 +69,36 @@ public class GameDataService
             if (scanned == null || string.IsNullOrWhiteSpace(scanned.Title))
                 continue;
 
-            if (!savedMap.TryGetValue(scanned.Title, out var existing))
+            string normalizedTitle = scanned.Title.Trim();
+
+            if (!savedMap.TryGetValue(normalizedTitle, out var existing))
             {
                 // New game found on disk -> add to list
                 savedGames.Add(scanned);
-                savedMap[scanned.Title] = scanned;
+                savedMap[normalizedTitle] = scanned;
             }
             else
             {
                 // Existing game -> update install/exe paths in case they moved, keep custom URLs
-                existing.InstallPath = string.IsNullOrWhiteSpace(scanned.InstallPath) ? existing.InstallPath : scanned.InstallPath;
-                existing.ExecutablePath = string.IsNullOrWhiteSpace(existing.ExecutablePath) ? scanned.ExecutablePath : existing.ExecutablePath;
-                if (scanned.InstalledSizeGb > 0)
-                {
-                    existing.InstalledSizeGb = scanned.InstalledSizeGb;
-                }
+                if (!string.IsNullOrWhiteSpace(scanned.InstallPath))
+                    existing.InstallPath = scanned.InstallPath;
 
-                if (string.IsNullOrWhiteSpace(existing.SteamId))
+                if (!string.IsNullOrWhiteSpace(scanned.ExecutablePath) &&
+                    (string.IsNullOrWhiteSpace(existing.ExecutablePath) || !File.Exists(existing.ExecutablePath)))
+                    existing.ExecutablePath = scanned.ExecutablePath;
+
+                if (scanned.InstalledSizeGb > 0)
+                    existing.InstalledSizeGb = scanned.InstalledSizeGb;
+
+                if (!string.IsNullOrWhiteSpace(scanned.AppId))
+                    existing.AppId = scanned.AppId;
+                else if (string.IsNullOrWhiteSpace(existing.SteamId) && !string.IsNullOrWhiteSpace(scanned.SteamId))
                     existing.SteamId = scanned.SteamId;
+
+                if (!string.IsNullOrWhiteSpace(scanned.Launcher) &&
+                    (string.IsNullOrWhiteSpace(existing.Launcher) ||
+                     string.Equals(existing.Launcher, "Custom", StringComparison.OrdinalIgnoreCase)))
+                    existing.Launcher = scanned.Launcher;
 
                 if (string.IsNullOrWhiteSpace(existing.Genre) && !string.IsNullOrWhiteSpace(scanned.Genre))
                     existing.Genre = scanned.Genre;

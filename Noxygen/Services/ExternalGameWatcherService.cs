@@ -15,7 +15,7 @@ public sealed class ExternalGameWatcherService : IDisposable
 
     private readonly TimeSpan _pollInterval = TimeSpan.FromSeconds(5);
     private readonly TimeSpan _minimumSessionDuration = TimeSpan.FromSeconds(10);
-    private readonly Dictionary<string, DateTime> _activeSessions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (Game Game, DateTime StartUtc)> _activeSessions = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _inAppTrackedKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lock = new();
 
@@ -23,20 +23,44 @@ public sealed class ExternalGameWatcherService : IDisposable
     private Task? _loopTask;
 
     public event Action<Game, DateTime, DateTime>? ExternalSessionRecorded;
+    public event Action<Game?>? ActivePlayingGameChanged;
 
     public bool IsRunning => _loopTask != null && !_loopTask.IsCompleted;
+
+    public Game? CurrentPlayingGame
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _activeSessions.Values
+                    .OrderByDescending(x => x.StartUtc)
+                    .Select(x => x.Game)
+                    .FirstOrDefault();
+            }
+        }
+    }
 
     public void MarkGameTrackedInApp(Game? game, string? extraProcessName = null)
     {
         if (game == null) return;
 
+        bool changed = false;
         lock (_lock)
         {
             foreach (string key in GetAllGameKeys(game, extraProcessName))
             {
                 _inAppTrackedKeys.Add(key);
-                _activeSessions.Remove(key);
+                if (_activeSessions.Remove(key))
+                {
+                    changed = true;
+                }
             }
+        }
+
+        if (changed)
+        {
+            ActivePlayingGameChanged?.Invoke(CurrentPlayingGame);
         }
     }
 
@@ -70,6 +94,7 @@ public sealed class ExternalGameWatcherService : IDisposable
     {
         CancellationTokenSource? ctsToDispose;
         Task? taskToWait;
+        bool hadActive;
 
         lock (_lock)
         {
@@ -77,6 +102,7 @@ public sealed class ExternalGameWatcherService : IDisposable
             taskToWait = _loopTask;
             _cts = null;
             _loopTask = null;
+            hadActive = _activeSessions.Count > 0;
             _activeSessions.Clear();
         }
 
@@ -85,6 +111,11 @@ public sealed class ExternalGameWatcherService : IDisposable
             try { ctsToDispose.Cancel(); } catch { }
             try { taskToWait?.Wait(TimeSpan.FromSeconds(2)); } catch { }
             ctsToDispose.Dispose();
+        }
+
+        if (hadActive)
+        {
+            ActivePlayingGameChanged?.Invoke(CurrentPlayingGame);
         }
     }
 
@@ -146,6 +177,7 @@ public sealed class ExternalGameWatcherService : IDisposable
         if (candidates.Count == 0) return;
 
         var runningKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool activeChanged = false;
 
         foreach (var group in candidates.GroupBy(c => c.ProcessName, StringComparer.OrdinalIgnoreCase))
         {
@@ -176,7 +208,10 @@ public sealed class ExternalGameWatcherService : IDisposable
                         {
                             if (IsTrackedInAppLocked(matched, group.Key))
                             {
-                                _activeSessions.Remove(canonicalKey);
+                                if (_activeSessions.Remove(canonicalKey))
+                                {
+                                    activeChanged = true;
+                                }
                                 continue;
                             }
 
@@ -184,7 +219,8 @@ public sealed class ExternalGameWatcherService : IDisposable
 
                             if (!_activeSessions.ContainsKey(canonicalKey))
                             {
-                                _activeSessions[canonicalKey] = DateTime.UtcNow;
+                                _activeSessions[canonicalKey] = (matched, DateTime.UtcNow);
+                                activeChanged = true;
                             }
                         }
                     }
@@ -210,14 +246,20 @@ public sealed class ExternalGameWatcherService : IDisposable
 
             foreach (string key in exitedKeys)
             {
-                DateTime startUtc = _activeSessions[key];
+                var session = _activeSessions[key];
                 _activeSessions.Remove(key);
+                activeChanged = true;
 
-                if (!_inAppTrackedKeys.Contains(key) && nowUtc - startUtc >= _minimumSessionDuration)
+                if (!_inAppTrackedKeys.Contains(key) && nowUtc - session.StartUtc >= _minimumSessionDuration)
                 {
-                    exitedSessions.Add((key, startUtc));
+                    exitedSessions.Add((key, session.StartUtc));
                 }
             }
+        }
+
+        if (activeChanged)
+        {
+            ActivePlayingGameChanged?.Invoke(CurrentPlayingGame);
         }
 
         foreach (var (key, startUtc) in exitedSessions)
@@ -292,7 +334,6 @@ public sealed class ExternalGameWatcherService : IDisposable
         }
         catch
         {
-            // Protected/elevated processes (such as Rockstar/GTA) often deny MainModule access
             return entries.Count == 1 ? entries[0].Game : null;
         }
     }
