@@ -23,6 +23,7 @@ public partial class SettingsViewModel : ObservableObject
     private const string MinimizeOnGameLaunchKey = "MinimizeAppOnGameLaunch";
     private const string MinimizeToTrayOnCloseKey = "MinimizeAppToTrayOnClose";
     private const string TrackExternalGameLaunchesKey = "TrackExternalGameLaunches";
+    private const string ShowStoreOffersPageKey = "ShowStoreOffersPage";
 
     private readonly LauncherDataService _launcherService = new();
     private readonly PlaytimeTrackerService _playtimeTrackerService = new();
@@ -43,6 +44,9 @@ public partial class SettingsViewModel : ObservableObject
     private bool _trackExternalGameLaunches = true;
 
     [ObservableProperty]
+    private bool _showStoreOffersPage = true;
+
+    [ObservableProperty]
     private string _currentVersionDisplay = AppUpdateService.GetCurrentAppVersionString();
 
     [ObservableProperty]
@@ -56,12 +60,11 @@ public partial class SettingsViewModel : ObservableObject
 
     public SettingsViewModel()
     {
-        // Load persisted preferences into backing fields so ToggleSwitches/ComboBox
-        // reflect saved state without re-triggering side effects on construction
         _selectedThemeIndex = GetSavedThemeIndex();
         _minimizeOnGameLaunch = ShouldMinimizeOnGameLaunch();
         _minimizeToTrayOnClose = ShouldMinimizeToTrayOnClose();
         _trackExternalGameLaunches = ShouldTrackExternalGameLaunches();
+        _showStoreOffersPage = ShouldShowStoreOffersPage();
 
         if (AppUpdateService.LatestCachedUpdate is { IsUpdateAvailable: true } cached)
         {
@@ -190,6 +193,26 @@ public partial class SettingsViewModel : ObservableObject
         {
             mainWindow.SyncExternalGameWatcher();
         }
+    }
+
+    partial void OnShowStoreOffersPageChanged(bool value)
+    {
+        SetSettingValue(ShowStoreOffersPageKey, value);
+
+        if (App.MainWindow is MainWindow mainWindow)
+        {
+            mainWindow.SyncStoreSidebarVisibility();
+        }
+    }
+
+    public static bool ShouldShowStoreOffersPage()
+    {
+        if (TryGetSettingBool(ShowStoreOffersPageKey, out bool value))
+        {
+            return value;
+        }
+
+        return true;
     }
 
     public static bool ShouldTrackExternalGameLaunches()
@@ -438,7 +461,6 @@ public partial class SettingsViewModel : ObservableObject
 
             var games = await _gameDataService.LoadGamesAsync() ?? new List<Game>();
 
-            // Strip local cached image paths so metadata images are fetched fresh via Steam metadata on import
             var exportableGames = games
                 .Where(g => g != null && !string.IsNullOrWhiteSpace(g.Title))
                 .Select(g => new Game
@@ -517,10 +539,8 @@ public partial class SettingsViewModel : ObservableObject
 
             foreach (var imported in validImported)
             {
-                // Preserve any manually set Genre if Steam metadata does not return one
                 string preservedGenre = imported.Genre ?? string.Empty;
 
-                // Do not re-use exported image paths; fetch fresh metadata via Steam metadata service
                 imported.CoverArtUrl = string.Empty;
                 imported.BackgroundUrl = string.Empty;
                 imported.IconUrl = string.Empty;

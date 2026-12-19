@@ -82,6 +82,7 @@
     <None Remove="Views\GameDetailsPage.xaml" />
     <None Remove="Views\LibraryPage.xaml" />
     <None Remove="Views\SettingsPage.xaml" />
+    <None Remove="Views\StoreOffersPage.xaml" />
     <None Remove="Views\SystemInfoPage.xaml" />
   </ItemGroup>
 
@@ -168,6 +169,11 @@
     <Content Update="Assets\Noxygen.png">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+  </ItemGroup>
+  <ItemGroup>
+    <Page Update="Views\StoreOffersPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
   </ItemGroup>
   <ItemGroup>
     <Page Update="Views\SystemInfoPage.xaml">

@@ -47,6 +47,17 @@
                         </ComboBox>
                     </labs:SettingsCard>
 
+                    <!-- Show Store Offers Page -->
+                    <labs:SettingsCard
+                        Header="Show Store page"
+                        Description="Display Steam, Epic Games, and GOG free games and sales in the sidebar. No account sign-in required.">
+                        <labs:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE7BF;" />
+                        </labs:SettingsCard.HeaderIcon>
+
+                        <ToggleSwitch IsOn="{x:Bind ViewModel.ShowStoreOffersPage, Mode=TwoWay}" />
+                    </labs:SettingsCard>
+
                     <!-- Minimize App on Game Launch -->
                     <labs:SettingsCard
                         Header="Minimize app on game launch"

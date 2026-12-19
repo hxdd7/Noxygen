@@ -1,0 +1,379 @@
+<Page
+    x:Class="Noxygen.Views.StoreOffersPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:models="using:Noxygen.Models"
+    mc:Ignorable="d">
+
+    <Grid Padding="48,48,48,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Grid.Row="0" Margin="0,0,12,20" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
+                <TextBlock Text="Store" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                           Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+
+            <CommandBar Grid.Column="1"
+                        Background="Transparent"
+                        DefaultLabelPosition="Right"
+                        VerticalAlignment="Center">
+                <AppBarButton Label="Refresh"
+                              Command="{x:Bind ViewModel.RefreshCommand}"
+                              ToolTipService.ToolTip="Refresh offers">
+                    <AppBarButton.Icon>
+                        <FontIcon Glyph="&#xE72C;" />
+                    </AppBarButton.Icon>
+                </AppBarButton>
+            </CommandBar>
+
+            <TextBox Grid.Column="2"
+                     Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     PlaceholderText="Filter offers by title..."
+                     VerticalAlignment="Center"
+                     Width="220" />
+        </Grid>
+
+        <!-- Main Scrollable Content -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,12,20">
+            <StackPanel Spacing="20">
+                <ProgressRing IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
+                              Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
+                              Width="28"
+                              Height="28"
+                              HorizontalAlignment="Center"
+                              Margin="0,8,0,0" />
+
+                <!-- Shelf 1: Free Direct Store Games -->
+                <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.HasFreeOffers, Mode=OneWay}">
+                    <TextBlock Text="Free Direct from Store"
+                               Style="{StaticResource SubtitleTextBlockStyle}" />
+
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Disabled">
+                        <ItemsRepeater ItemsSource="{x:Bind ViewModel.FreeOffers, Mode=OneWay}">
+                            <ItemsRepeater.Layout>
+                                <StackLayout Orientation="Horizontal" Spacing="16" />
+                            </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="models:StoreOffer">
+                                    <Border Width="280"
+                                            CornerRadius="8"
+                                            Padding="8"
+                                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                            BorderThickness="1">
+                                        <Grid RowSpacing="8">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="124" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+
+                                            <Grid Grid.Row="0"
+                                                  CornerRadius="6"
+                                                  Background="{ThemeResource LayerOnAcrylicFillColorDefaultBrush}">
+                                                <Image Source="{x:Bind ThumbnailUrl}" Stretch="UniformToFill" />
+                                            </Grid>
+
+                                            <StackPanel Grid.Row="1" Padding="4,2,4,4" Spacing="4">
+                                                <TextBlock Text="{x:Bind Title}"
+                                                           Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                           MaxLines="1"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{x:Bind SubtitleText}"
+                                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                           MaxLines="1"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2,0,4">
+                                                    <TextBlock Text="FREE"
+                                                               FontSize="15"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                                    <TextBlock Text="{x:Bind OriginalPriceText}"
+                                                               Visibility="{x:Bind HasOriginalPrice}"
+                                                               FontSize="12"
+                                                               VerticalAlignment="Center"
+                                                               TextDecorations="Strikethrough"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                </StackPanel>
+                                                <Button Content="Claim in Browser"
+                                                        HorizontalAlignment="Stretch"
+                                                        Tag="{x:Bind}"
+                                                        Click="OpenOfferButton_Click" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                    </ScrollViewer>
+                </StackPanel>
+
+                <!-- Shelf 2: 80%+ Off Deals by Store -->
+                <StackPanel Spacing="12">
+                    <TextBlock Text="80%+ Off Deals by Store"
+                               Style="{StaticResource SubtitleTextBlockStyle}" />
+
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Steam Column -->
+                        <Border Grid.Column="0"
+                                CornerRadius="8"
+                                Padding="16"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="Steam" Style="{StaticResource BodyStrongTextBlockStyle}" FontSize="18" />
+                                <MenuFlyoutSeparator />
+                                <TextBlock Text="No matching 80%+ deals right now."
+                                           Visibility="{x:Bind ViewModel.HasNoSteamDeals, Mode=OneWay}"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <ItemsRepeater ItemsSource="{x:Bind ViewModel.SteamDeals, Mode=OneWay}">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout Orientation="Vertical" Spacing="8" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="models:StoreOffer">
+                                            <Button HorizontalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Stretch"
+                                                    Padding="8"
+                                                    Tag="{x:Bind}"
+                                                    Click="OpenOfferButton_Click"
+                                                    Background="Transparent"
+                                                    BorderThickness="0">
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="{x:Bind Title}"
+                                                               VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{x:Bind RatingBadgeText}"
+                                                               Visibility="{x:Bind HasRatingBadge}"
+                                                               FontSize="11"
+                                                               VerticalAlignment="Center"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Grid.Column="2"
+                                                               Text="{x:Bind OriginalPriceText}"
+                                                               Visibility="{x:Bind HasOriginalPrice}"
+                                                               FontSize="11"
+                                                               VerticalAlignment="Center"
+                                                               TextDecorations="Strikethrough"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    <Border Grid.Column="3"
+                                                            Padding="8,4"
+                                                            CornerRadius="4"
+                                                            Background="{ThemeResource ControlFillColorSecondaryBrush}">
+                                                        <TextBlock Text="{x:Bind PriceBadgeText}"
+                                                                   FontSize="12"
+                                                                   FontWeight="SemiBold" />
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                                <MenuFlyoutSeparator />
+                                <Button Content="Open Steam Store"
+                                        HorizontalAlignment="Stretch"
+                                        Command="{x:Bind ViewModel.OpenStoreHomeCommand}"
+                                        CommandParameter="https://store.steampowered.com/" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Epic Games Column -->
+                        <Border Grid.Column="1"
+                                CornerRadius="8"
+                                Padding="16"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="Epic Games" Style="{StaticResource BodyStrongTextBlockStyle}" FontSize="18" />
+                                <MenuFlyoutSeparator />
+                                <TextBlock Text="No matching 80%+ deals right now."
+                                           Visibility="{x:Bind ViewModel.HasNoEpicDeals, Mode=OneWay}"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <ItemsRepeater ItemsSource="{x:Bind ViewModel.EpicDeals, Mode=OneWay}">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout Orientation="Vertical" Spacing="8" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="models:StoreOffer">
+                                            <Button HorizontalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Stretch"
+                                                    Padding="8"
+                                                    Tag="{x:Bind}"
+                                                    Click="OpenOfferButton_Click"
+                                                    Background="Transparent"
+                                                    BorderThickness="0">
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="{x:Bind Title}"
+                                                               VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{x:Bind RatingBadgeText}"
+                                                               Visibility="{x:Bind HasRatingBadge}"
+                                                               FontSize="11"
+                                                               VerticalAlignment="Center"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Grid.Column="2"
+                                                               Text="{x:Bind OriginalPriceText}"
+                                                               Visibility="{x:Bind HasOriginalPrice}"
+                                                               FontSize="11"
+                                                               VerticalAlignment="Center"
+                                                               TextDecorations="Strikethrough"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    <Border Grid.Column="3"
+                                                            Padding="8,4"
+                                                            CornerRadius="4"
+                                                            Background="{ThemeResource ControlFillColorSecondaryBrush}">
+                                                        <TextBlock Text="{x:Bind PriceBadgeText}"
+                                                                   FontSize="12"
+                                                                   FontWeight="SemiBold" />
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                                <MenuFlyoutSeparator />
+                                <Button Content="Open Epic Games Store"
+                                        HorizontalAlignment="Stretch"
+                                        Command="{x:Bind ViewModel.OpenStoreHomeCommand}"
+                                        CommandParameter="https://store.epicgames.com/" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- GOG Column -->
+                        <Border Grid.Column="2"
+                                CornerRadius="8"
+                                Padding="16"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="GOG" Style="{StaticResource BodyStrongTextBlockStyle}" FontSize="18" />
+                                <MenuFlyoutSeparator />
+                                <TextBlock Text="No matching 80%+ deals right now."
+                                           Visibility="{x:Bind ViewModel.HasNoGogDeals, Mode=OneWay}"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <ItemsRepeater ItemsSource="{x:Bind ViewModel.GogDeals, Mode=OneWay}">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout Orientation="Vertical" Spacing="8" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="models:StoreOffer">
+                                            <Button HorizontalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Stretch"
+                                                    Padding="8"
+                                                    Tag="{x:Bind}"
+                                                    Click="OpenOfferButton_Click"
+                                                    Background="Transparent"
+                                                    BorderThickness="0">
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="{x:Bind Title}"
+                                                               VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{x:Bind RatingBadgeText}"
+                                                               Visibility="{x:Bind HasRatingBadge}"
+                                                               FontSize="11"
+                                                               VerticalAlignment="Center"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Grid.Column="2"
+                                                               Text="{x:Bind OriginalPriceText}"
+                                                               Visibility="{x:Bind HasOriginalPrice}"
+                                                               FontSize="11"
+                                                               VerticalAlignment="Center"
+                                                               TextDecorations="Strikethrough"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    <Border Grid.Column="3"
+                                                            Padding="8,4"
+                                                            CornerRadius="4"
+                                                            Background="{ThemeResource ControlFillColorSecondaryBrush}">
+                                                        <TextBlock Text="{x:Bind PriceBadgeText}"
+                                                                   FontSize="12"
+                                                                   FontWeight="SemiBold" />
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                                <MenuFlyoutSeparator />
+                                <Button Content="Open GOG Store"
+                                        HorizontalAlignment="Stretch"
+                                        Command="{x:Bind ViewModel.OpenStoreHomeCommand}"
+                                        CommandParameter="https://www.gog.com/" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Attribution & Regional Pricing Footer -->
+        <StackPanel Grid.Row="2"
+                    Orientation="Horizontal"
+                    Spacing="12"
+                    Padding="0,12,12,16">
+            <TextBlock Text="US prices shown — regional pricing may be lower on Steam/Epic/GOG. Sources:"
+                       Style="{StaticResource CaptionTextBlockStyle}"
+                       VerticalAlignment="Center"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <HyperlinkButton Content="CheapShark"
+                             NavigateUri="https://www.cheapshark.com/"
+                             FontSize="12"
+                             Padding="0" />
+            <HyperlinkButton Content="GamerPower"
+                             NavigateUri="https://www.gamerpower.com/"
+                             FontSize="12"
+                             Padding="0" />
+        </StackPanel>
+    </Grid>
+</Page>

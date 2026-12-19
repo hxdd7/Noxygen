@@ -99,6 +99,12 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
 
+                <NavigationViewItem x:Name="StoreNavItem" Content="Deals" Tag="StoreOffersPage">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE94C;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+
                 <NavigationViewItemSeparator x:Name="LaunchersSeparator"
                                              Visibility="Collapsed" />
 

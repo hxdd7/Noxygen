@@ -96,7 +96,6 @@ public partial class MainWindow : Window
         {
             DispatcherQueue.EnsureSystemDispatcherQueue();
 
-            // Hooking up the policy object
             _configurationSource = new SystemBackdropConfiguration();
             Activated += Window_Activated;
             Closed += Window_Closed;
@@ -106,7 +105,6 @@ public partial class MainWindow : Window
                 rootElement.ActualThemeChanged += Window_ThemeChanged;
             }
 
-            // Initial configuration state
             _configurationSource.IsInputActive = true;
             SetConfigurationSourceTheme();
 
@@ -115,7 +113,6 @@ public partial class MainWindow : Window
                 Kind = useMicaAlt ? MicaKind.BaseAlt : MicaKind.Base
             };
 
-            // Enable the system backdrop
             _micaController.AddSystemBackdropTarget(this.As<ICompositionSupportsSystemBackdrop>());
             _micaController.SetSystemBackdropConfiguration(_configurationSource);
             return true;
@@ -176,6 +173,27 @@ public partial class MainWindow : Window
             case ElementTheme.Default:
                 _configurationSource.Theme = SystemBackdropTheme.Default;
                 break;
+        }
+    }
+
+    public void SyncStoreSidebarVisibility()
+    {
+        if (StoreNavItem == null) return;
+
+        bool isVisible = SettingsViewModel.ShouldShowStoreOffersPage();
+        StoreNavItem.Visibility = isVisible ? Visibility.Visible : Visibility.Collapsed;
+
+        if (!isVisible && ContentFrame.CurrentSourcePageType == typeof(StoreOffersPage))
+        {
+            var libraryItem = NavView.MenuItems
+                .OfType<NavigationViewItem>()
+                .FirstOrDefault(i => i.Tag?.ToString() == "LibraryPage");
+
+            if (libraryItem != null)
+            {
+                NavView.SelectedItem = libraryItem;
+                ContentFrame.Navigate(typeof(LibraryPage));
+            }
         }
     }
 
@@ -460,8 +478,9 @@ public partial class MainWindow : Window
             ? Visibility.Visible
             : Visibility.Collapsed;
 
-        // Auto-remove dynamic tab if navigating away from GameDetailsPage
-        if (e.SourcePageType == typeof(LibraryPage) || e.SourcePageType == typeof(SettingsPage))
+        if (e.SourcePageType == typeof(LibraryPage) ||
+            e.SourcePageType == typeof(SettingsPage) ||
+            e.SourcePageType == typeof(StoreOffersPage))
         {
             RemoveGameDetailsTab();
         }
@@ -469,6 +488,7 @@ public partial class MainWindow : Window
 
     private void NavView_Loaded(object sender, RoutedEventArgs e)
     {
+        SyncStoreSidebarVisibility();
         SyncLauncherSidebarItems();
         SyncPinnedSidebarItems();
         SyncFooterPlayingGameItem();
@@ -501,9 +521,6 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>
-    /// Creates and shows the dynamic navigation tab with game title and icon.
-    /// </summary>
     public void OpenGameDetailsTab(Game game)
     {
         if (game == null) return;
@@ -516,7 +533,6 @@ public partial class MainWindow : Window
             return;
         }
 
-        // Check if this game already exists as a pinned sidebar item
         var existingPinnedItem = NavView.MenuItems
             .OfType<NavigationViewItem>()
             .FirstOrDefault(item =>
@@ -550,9 +566,6 @@ public partial class MainWindow : Window
         ContentFrame.Navigate(typeof(GameDetailsPage), game);
     }
 
-    /// <summary>
-    /// Removes the dynamic game tab from sidebar menu.
-    /// </summary>
     public void RemoveGameDetailsTab()
     {
         if (_dynamicGameNavItem != null)
@@ -573,7 +586,6 @@ public partial class MainWindow : Window
 
         if (args.SelectedItemContainer is NavigationViewItem item)
         {
-            // Launch external game client and restore previous page selection
             if (item.Tag is Launcher launcher)
             {
                 try
@@ -597,16 +609,16 @@ public partial class MainWindow : Window
                     Debug.WriteLine($"Failed to launch {launcher.Name}: {ex.Message}");
                 }
 
-                // Reset selection back to the currently active page so the launcher button doesn't stay highlighted
                 if (ContentFrame.CurrentSourcePageType == typeof(SettingsPage))
                     NavView.SelectedItem = NavView.SettingsItem;
+                else if (ContentFrame.CurrentSourcePageType == typeof(StoreOffersPage))
+                    NavView.SelectedItem = StoreNavItem;
                 else if (ContentFrame.CurrentSourcePageType == typeof(LibraryPage))
                     NavView.SelectedItem = NavView.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => i.Tag?.ToString() == "LibraryPage");
 
                 return;
             }
 
-            // Handle footer playing item, pinned games, and the temporary dynamic game tab
             if (item.Tag is Game game)
             {
                 if (item != _dynamicGameNavItem)
@@ -623,6 +635,7 @@ public partial class MainWindow : Window
                 "LibraryPage" => typeof(LibraryPage),
                 "StatsPage" => typeof(StatsPage),
                 "SystemInfoPage" => typeof(SystemInfoPage),
+                "StoreOffersPage" => typeof(StoreOffersPage),
                 _ => null
             };
 
@@ -1064,7 +1077,6 @@ public partial class MainWindow : Window
     {
         if (PinnedGamesHeader == null) return;
 
-        // 1. Remove old pinned game items (excluding the temporary dynamic tab)
         var oldItems = NavView.MenuItems
             .OfType<NavigationViewItem>()
             .Where(i => i.Tag is Game && i != _dynamicGameNavItem)
@@ -1075,17 +1087,14 @@ public partial class MainWindow : Window
             NavView.MenuItems.Remove(item);
         }
 
-        // 2. Temporarily exclude currently playing game from Pinned Games while shown in footer
         var visiblePinnedGames = ViewModel.PinnedGames
             .Where(g => g != null && (_activePlayingGame == null || !IsSameGame(g, _activePlayingGame)))
             .ToList();
 
-        // 3. Toggle subtitle header & separator visibility
         var pinnedVisibility = visiblePinnedGames.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         PinnedGamesSeparator.Visibility = pinnedVisibility;
         PinnedGamesHeader.Visibility = pinnedVisibility;
 
-        // 4. Populate updated pinned games in A -> Z order
         int insertIndex = NavView.MenuItems.IndexOf(PinnedGamesHeader) + 1;
 
         foreach (var game in visiblePinnedGames)
@@ -1107,7 +1116,6 @@ public partial class MainWindow : Window
             }
         }
 
-        // 5. Sync the Windows taskbar right-click Jump List
         UpdateTaskbarJumpList();
     }
 
