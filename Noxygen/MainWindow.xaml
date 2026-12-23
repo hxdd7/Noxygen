@@ -99,9 +99,9 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
 
-                <NavigationViewItem x:Name="StoreNavItem" Content="Deals" Tag="StoreOffersPage">
+                <NavigationViewItem x:Name="StoreNavItem" Content="Offers" Tag="StoreOffersPage">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE94C;" />
+                        <FontIcon Glyph="&#xE8EC;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
 

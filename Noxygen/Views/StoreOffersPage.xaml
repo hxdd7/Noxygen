@@ -11,7 +11,6 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- Header -->
@@ -23,7 +22,7 @@
             </Grid.ColumnDefinitions>
 
             <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
-                <TextBlock Text="Store" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock Text="Offers" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center" />
                 <TextBlock Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                            Style="{StaticResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -49,8 +48,11 @@
                      Width="220" />
         </Grid>
 
-        <!-- Main Scrollable Content -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,12,20">
+        <!-- Main Scrollable Content (extended to bottom of page) -->
+        <ScrollViewer Grid.Row="1"
+                      VerticalAlignment="Stretch"
+                      VerticalScrollBarVisibility="Auto"
+                      Padding="0">
             <StackPanel Spacing="20">
                 <ProgressRing IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
                               Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
@@ -354,26 +356,25 @@
                         </Border>
                     </Grid>
                 </StackPanel>
+
+                <!-- Attribution & Regional Pricing Note (inside ScrollViewer) -->
+                <StackPanel Orientation="Horizontal"
+                            Spacing="12"
+                            Margin="0,4,0,48">
+                    <TextBlock Text="US prices shown — regional pricing may be lower on Steam/Epic/GOG. Sources:"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               VerticalAlignment="Center"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <HyperlinkButton Content="CheapShark"
+                                     NavigateUri="https://www.cheapshark.com/"
+                                     FontSize="12"
+                                     Padding="0" />
+                    <HyperlinkButton Content="GamerPower"
+                                     NavigateUri="https://www.gamerpower.com/"
+                                     FontSize="12"
+                                     Padding="0" />
+                </StackPanel>
             </StackPanel>
         </ScrollViewer>
-
-        <!-- Attribution & Regional Pricing Footer -->
-        <StackPanel Grid.Row="2"
-                    Orientation="Horizontal"
-                    Spacing="12"
-                    Padding="0,12,12,16">
-            <TextBlock Text="US prices shown — regional pricing may be lower on Steam/Epic/GOG. Sources:"
-                       Style="{StaticResource CaptionTextBlockStyle}"
-                       VerticalAlignment="Center"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <HyperlinkButton Content="CheapShark"
-                             NavigateUri="https://www.cheapshark.com/"
-                             FontSize="12"
-                             Padding="0" />
-            <HyperlinkButton Content="GamerPower"
-                             NavigateUri="https://www.gamerpower.com/"
-                             FontSize="12"
-                             Padding="0" />
-        </StackPanel>
     </Grid>
 </Page>
